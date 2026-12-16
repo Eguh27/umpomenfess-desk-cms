@@ -3,14 +3,16 @@ import { apiJson, escapeHtml, formatWib, safeUrl } from "../api.js";
 import { icon } from "../icons.js";
 import { errorBanner, loadingState } from "./shared.js";
 
-function statBox({ label, value, sub, attention = false }) {
-  return `
-    <div class="stat-box ${attention ? "is-attention" : ""}">
-      <span class="stat-label">${label}</span>
-      <span class="stat-value">${value}</span>
-      <span class="stat-sub">${sub}</span>
-    </div>
+function statBox({ label, value, sub, attention = false, jump = null }) {
+  const inner = `
+    <span class="stat-label">${label}</span>
+    <span class="stat-value">${value}</span>
+    <span class="stat-sub">${sub}</span>
   `;
+  if (jump) {
+    return `<button type="button" class="stat-box stat-box--link ${attention ? "is-attention" : ""}" data-jump="${jump}">${inner}</button>`;
+  }
+  return `<div class="stat-box ${attention ? "is-attention" : ""}">${inner}</div>`;
 }
 
 export async function renderOverview(root, ctx) {
@@ -22,8 +24,11 @@ export async function renderOverview(root, ctx) {
   const quotaDb = data.quota?.db || {};
   const used24h = quotaGraph ? quotaGraph.quotaUsage : (quotaDb.published24hApi ?? 0);
   const ceiling = quotaGraph ? quotaGraph.effectiveCeiling : 50;
-  const pct = Math.min(100, Math.round((used24h / Math.max(1, ceiling)) * 100));
+  const ratio = Math.min(1, Math.max(0, used24h / Math.max(1, ceiling)));
+  const pct = Math.round(ratio * 100);
+  const remaining = Math.max(0, ceiling - used24h);
   const meterClass = pct >= 90 ? "is-danger" : pct >= 70 ? "is-warn" : "";
+  const quotaTone = pct >= 90 ? "is-danger" : pct >= 70 ? "is-warn" : "is-ok";
 
   const pendingReview = counts.pending_image_review ?? 0;
   const waitingManual = counts.waiting_manual ?? 0;
@@ -36,10 +41,31 @@ export async function renderOverview(root, ctx) {
     ${data.dbError ? errorBanner(data.dbError) : ""}
 
     <section class="stats-grid" aria-label="Statistik antrean database">
-      ${statBox({ label: "Moderasi Gambar", value: pendingReview, sub: "pending_image_review", attention: pendingReview > 0 })}
-      ${statBox({ label: "Waiting List Manual", value: waitingManual, sub: "waiting_manual", attention: waitingManual > 0 })}
-      ${statBox({ label: "Antrean Worker", value: workerQueue, sub: `queued ${counts.queued ?? 0} · rendered ${counts.rendered ?? 0}` })}
-      ${statBox({ label: "Total Published", value: counts.published ?? 0, sub: `failed / takedown ${counts.failed ?? 0}` })}
+      ${statBox({
+        label: "Moderasi Gambar",
+        value: pendingReview,
+        sub: pendingReview > 0 ? "Menunggu review gambar" : "Antrean bersih",
+        attention: pendingReview > 0,
+        jump: "moderation",
+      })}
+      ${statBox({
+        label: "Waiting List Manual",
+        value: waitingManual,
+        sub: waitingManual > 0 ? "Perlu tindak lanjut manual" : "Tidak ada yang tertahan",
+        attention: waitingManual > 0,
+        jump: "waiting",
+      })}
+      ${statBox({
+        label: "Antrean Worker",
+        value: workerQueue,
+        sub: `${counts.queued ?? 0} antre · ${counts.rendered ?? 0} siap publish`,
+      })}
+      ${statBox({
+        label: "Total Published",
+        value: counts.published ?? 0,
+        sub: `${counts.failed ?? 0} ditolak / dicabut`,
+        jump: "content",
+      })}
     </section>
 
     <section class="surface stack">
@@ -55,20 +81,19 @@ export async function renderOverview(root, ctx) {
             </p>
           </div>
         </div>
-        <div class="action-row">
-          <button type="button" class="btn btn-primary" data-jump="moderation">Buka Moderasi (${pendingReview})</button>
-          <button type="button" class="btn" data-jump="waiting">Waiting List (${waitingManual})</button>
-          <button type="button" class="btn" data-jump="content">Konten IG ${icon("arrowRight")}</button>
-        </div>
+        <span class="status-item ${quotaTone}">
+          <span class="status-key">Kuota 24h</span>
+          <span class="status-val">Sisa ${remaining} dari ${ceiling} slot</span>
+        </span>
       </div>
 
       <div class="stack-xs">
         <div class="toolbar">
           <span class="text-sm"><b>Kuota publish API 24 jam</b></span>
-          <span class="meta-text">${used24h} / ${ceiling} terpakai · sisa ${Math.max(0, ceiling - used24h)}</span>
+          <span class="meta-text">${used24h} / ${ceiling} terpakai (${pct}%)</span>
         </div>
         <div class="meter-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Pemakaian kuota publish 24 jam">
-          <div class="meter-fill ${meterClass}" style="width:${pct}%"></div>
+          <div class="meter-fill ${meterClass}" style="transform:scaleX(${ratio.toFixed(4)})"></div>
         </div>
         ${quotaDb.quotaBlockedUntil ? `<span class="meta-text">Slot kuota worker diblokir hingga ${escapeHtml(formatWib(quotaDb.quotaBlockedUntil))}</span>` : ""}
       </div>

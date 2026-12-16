@@ -29,10 +29,10 @@ export async function renderSettings(root, ctx) {
           </p>
         </div>
         <div class="action-row">
-          <span class="pill has-dot ${auth.ready ? "is-ok" : "is-warn"}">
-            ${auth.ready ? `Aktif: @${escapeHtml(auth.username || auth.userId)} (${escapeHtml(auth.source)})` : "Belum Login"}
+          <span class="status-item ${auth.ready ? "is-ok" : "is-warn"}">
+            <span class="status-val">${auth.ready ? `Aktif: @${escapeHtml(auth.username || auth.userId)} (${escapeHtml(auth.source)})` : "Belum Login"}</span>
           </span>
-          ${auth.ready ? `<button type="button" class="btn btn-sm btn-danger-outline" id="btnLogoutPrivate">${icon("trash")}Hapus Sesi</button>` : ""}
+          ${auth.ready ? `<button type="button" class="btn-ghost is-danger" id="btnLogoutPrivate">${icon("trash")}Hapus Sesi</button>` : ""}
         </div>
       </div>
 
@@ -97,7 +97,7 @@ export async function renderSettings(root, ctx) {
             Pemeriksaan endpoint resmi <code>graph.instagram.com/v21.0</code> untuk token saat ini.
           </p>
         </div>
-        <button type="button" class="btn btn-sm" id="btnReprobeCaps">${icon("refresh")}Uji Ulang API</button>
+        <button type="button" class="btn-ghost" id="btnReprobeCaps">${icon("refresh")}<span>Uji Ulang API</span></button>
       </div>
       <div class="table-wrap">
         <table class="cap-table">
@@ -114,7 +114,7 @@ export async function renderSettings(root, ctx) {
               <tr>
                 <td><strong>${escapeHtml(c.name)}</strong></td>
                 <td><code>${escapeHtml(c.endpoint)}</code></td>
-                <td><span class="pill ${c.supported ? "is-ok" : "is-warn"}">${c.supported ? "Aktif" : "Terbatas"}</span></td>
+                <td><span class="status-item ${c.supported ? "is-ok" : "is-warn"}"><span class="status-val">${c.supported ? "Aktif" : "Terbatas"}</span></span></td>
                 <td>${escapeHtml(c.note)}</td>
               </tr>
             `).join("")}

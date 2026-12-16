@@ -1,7 +1,7 @@
 /** Modal inspector postingan IG (detail, edit caption, komentar, insights, & takedown). */
 import { apiJson, escapeHtml, formatWib, safeUrl } from "../api.js";
 import { icon } from "../icons.js";
-import { bindTablist, openTakedownDialog, showToast } from "../ui.js";
+import { bindTablist, openConfirmDialog, openTakedownDialog, showToast } from "../ui.js";
 import { errorBanner, loadingState, setButtonBusy } from "./shared.js";
 
 const inspectorDialog = document.getElementById("inspectorDialog");
@@ -189,9 +189,15 @@ export function openPostInspector(item, onChanged) {
     });
   });
 
-  inspectorBody.querySelector("#inspArchiveBtn")?.addEventListener("click", (e) => {
-    if (!confirm("Arsipkan postingan ini dari feed profil?")) return;
-    void runInspectorAction(e.currentTarget, async () => {
+  inspectorBody.querySelector("#inspArchiveBtn")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const confirmed = await openConfirmDialog({
+      title: "Arsipkan Postingan?",
+      description: "Postingan ini akan disembunyikan dari feed profil Instagram.",
+      confirmLabel: "Ya, Arsipkan",
+    });
+    if (!confirmed) return;
+    void runInspectorAction(btn, async () => {
       const res = await apiJson(`/api/ig/media/${encodeURIComponent(item.id)}/archive`, {
         method: "POST",
         body: { revert: false },

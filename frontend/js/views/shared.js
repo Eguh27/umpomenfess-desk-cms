@@ -13,24 +13,43 @@ export function errorBanner(message) {
 export function emptyState({ title, desc, iconName = "inbox" }) {
   return `
     <div class="empty-state">
-      <span class="empty-icon">${icon(iconName)}</span>
-      ${title ? `<h2 class="empty-title">${escapeHtml(title)}</h2>` : ""}
-      <p class="empty-desc">${escapeHtml(desc)}</p>
+      <span class="empty-icon" aria-hidden="true">${icon(iconName)}</span>
+      <div class="empty-copy">
+        ${title ? `<h2 class="empty-title">${escapeHtml(title)}</h2>` : ""}
+        <p class="empty-desc">${escapeHtml(desc)}</p>
+      </div>
     </div>
   `;
 }
 
-/** Grid thumbnail slide yang bisa diklik untuk membuka lightbox (`data-zoom`). */
-export function slidesStrip(code, urls, missingMessage) {
-  if (!urls.length) return `<div class="banner is-warn">${escapeHtml(missingMessage)}</div>`;
+/** Kolom preview slide 2-kolom untuk kartu moderasi & waiting list (`data-zoom`). */
+export function mediaPreviewColumn(code, urls, emptyMessage, extraHtml = "") {
+  const list = urls || [];
+  if (!list.length) {
+    return `
+      <div class="wait-media">
+        <div class="wait-empty-media">${escapeHtml(emptyMessage)}</div>
+      </div>
+    `;
+  }
   const safeCode = escapeHtml(code);
-  return `
-    <div class="slides-strip">
-      ${urls.map((url, idx) => `
+  const cover = `
+    <button type="button" class="slide-thumb wait-cover" data-zoom="0" aria-label="Perbesar ${safeCode} slide 1">
+      <img src="${escapeHtml(safeUrl(list[0]))}" alt="Preview ${safeCode} slide 1" decoding="async" />
+      ${list.length > 1 ? `<span class="thumb-tag">1/${list.length}</span>` : ""}
+    </button>
+  `;
+  const thumbs = list.length > 1
+    ? `<div class="wait-thumbs">${list.map((url, idx) => `
         <button type="button" class="slide-thumb" data-zoom="${idx}" aria-label="Perbesar ${safeCode} slide ${idx + 1}">
-          <img src="${escapeHtml(safeUrl(url))}" alt="Render ${safeCode} slide ${idx + 1}" loading="lazy" />
-          <span class="thumb-tag">${idx + 1}/${urls.length}</span>
-        </button>`).join("")}
+          <img src="${escapeHtml(safeUrl(url))}" alt="Preview ${safeCode} slide ${idx + 1}" loading="lazy" />
+        </button>`).join("")}</div>`
+    : "";
+
+  return `
+    <div class="wait-media">
+      ${cover}
+      ${thumbs || extraHtml ? `<div class="stack-xs">${thumbs}${extraHtml}</div>` : ""}
     </div>
   `;
 }

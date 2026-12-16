@@ -119,7 +119,6 @@
           </div>
         </div>
         <div class="page-head">
-          <div class="kicker" id="viewKicker">umpomenfess-desk-cms</div>
           <h1 class="page-title" id="viewTitle">Ringkasan Operasional</h1>
           <p class="page-desc" id="viewDesc">Memuat status antrean, kuota Instagram, dan kontrol konten.</p>
         </div>
@@ -131,7 +130,7 @@
 
   <dialog id="lightboxDialog" class="desk-dialog desk-dialog--wide" closedby="any" aria-labelledby="lightboxTitle">
     <div class="dialog-head">
-      <h1 id="lightboxTitle" class="dialog-title">Preview Slide</h1>
+      <h2 id="lightboxTitle" class="dialog-title">Preview Slide</h2>
       <div class="action-row">
         <a id="lightboxOpenFull" class="btn btn-sm" href="#" target="_blank" rel="noopener noreferrer"><span data-icon="external"></span>Buka Penuh</a>
         <form method="dialog">
@@ -139,9 +138,7 @@
         </form>
       </div>
     </div>
-    <div class="lightbox-stage">
-      <img id="lightboxImg" src="" alt="" />
-    </div>
+    <div class="lightbox-stage" id="lightboxStage"></div>
     <div class="dialog-foot">
       <button type="button" class="btn btn-sm" id="lightboxPrev"><span data-icon="chevronLeft"></span>Sebelumnya</button>
       <button type="button" class="btn btn-sm" id="lightboxNext">Berikutnya<span data-icon="chevronRight"></span></button>
@@ -149,7 +146,7 @@
   </dialog>
 
   <dialog id="declineDialog" class="desk-dialog" closedby="closerequest" aria-labelledby="declineTitle" aria-describedby="declineDesc">
-    <h1 id="declineTitle" class="dialog-title">Tolak Kiriman</h1>
+    <h2 id="declineTitle" class="dialog-title">Tolak Kiriman</h2>
     <p id="declineDesc" class="dialog-desc"></p>
     <div class="field">
       <span class="field-label">Alasan cepat</span>
@@ -170,7 +167,7 @@
 
   <dialog id="inspectorDialog" class="desk-dialog desk-dialog--wide" closedby="any" aria-labelledby="inspectorTitle">
     <div class="dialog-head">
-      <h1 id="inspectorTitle" class="dialog-title">Detail Konten IG</h1>
+      <h2 id="inspectorTitle" class="dialog-title">Detail Konten IG</h2>
       <form method="dialog">
         <button type="submit" value="close" class="btn btn-sm" autofocus><span data-icon="x"></span>Tutup</button>
       </form>
@@ -179,7 +176,7 @@
   </dialog>
 
   <dialog id="takedownDialog" class="desk-dialog" closedby="closerequest" aria-labelledby="takedownTitle" aria-describedby="takedownDesc">
-    <h1 id="takedownTitle" class="dialog-title">Hapus Konten Instagram</h1>
+    <h2 id="takedownTitle" class="dialog-title">Hapus Konten Instagram</h2>
     <p id="takedownDesc" class="dialog-desc"></p>
     <div class="field">
       <label class="field-label" for="takedownMethod">Metode hapus</label>
@@ -204,6 +201,15 @@
       </form>
       <button type="button" class="btn btn-danger" id="takedownConfirmBtn"><span data-icon="trash"></span>Hapus Permanen dari IG</button>
     </div>
+  </dialog>
+
+  <dialog id="confirmDialog" class="desk-dialog" closedby="closerequest" aria-labelledby="confirmTitle" aria-describedby="confirmDesc">
+    <h2 id="confirmTitle" class="dialog-title">Konfirmasi</h2>
+    <p id="confirmDesc" class="dialog-desc"></p>
+    <form method="dialog" class="dialog-foot">
+      <button type="submit" value="cancel" class="btn" autofocus>Batal</button>
+      <button type="submit" value="confirm" class="btn btn-primary" id="confirmOkBtn">Lanjutkan</button>
+    </form>
   </dialog>
 
   <div id="srAnnounce" aria-live="polite" aria-atomic="true" class="sr-only"></div>

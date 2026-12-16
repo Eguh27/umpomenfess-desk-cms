@@ -86,7 +86,9 @@ export async function showToast(message, { error = false, duration = 4200 } = {}
 export function installDialogBehavior() {
   for (const dlg of document.querySelectorAll("dialog")) {
     dlg.addEventListener("close", () => {
-      dlg.returnValue = "";
+      queueMicrotask(() => {
+        dlg.returnValue = "";
+      });
     });
     if (dlg.getAttribute("closedby") === "any" && !("closedBy" in HTMLDialogElement.prototype)) {
       let downOutside = false;
@@ -139,7 +141,7 @@ export function bindTablist(container, onSelect) {
 // ---------- Lightbox ----------
 const lbDialog = document.getElementById("lightboxDialog");
 const lbTitle = document.getElementById("lightboxTitle");
-const lbImg = document.getElementById("lightboxImg");
+const lbStage = document.getElementById("lightboxStage");
 const lbOpen = document.getElementById("lightboxOpenFull");
 const lbPrev = document.getElementById("lightboxPrev");
 const lbNext = document.getElementById("lightboxNext");
@@ -150,8 +152,19 @@ let lbLabel = "";
 
 function renderLightboxSlide() {
   const url = safeUrl(lbUrls[lbIndex]);
-  lbImg.src = url;
-  lbImg.alt = `${lbLabel} slide ${lbIndex + 1} dari ${lbUrls.length}`;
+  if (lbStage) {
+    if (url) {
+      let img = lbStage.querySelector("img");
+      if (!img) {
+        img = document.createElement("img");
+        lbStage.replaceChildren(img);
+      }
+      img.src = url;
+      img.alt = `${lbLabel} slide ${lbIndex + 1} dari ${lbUrls.length}`;
+    } else {
+      lbStage.replaceChildren();
+    }
+  }
   lbTitle.textContent = `${lbLabel} — Slide ${lbIndex + 1}/${lbUrls.length}`;
   lbOpen.href = url || "#";
   lbPrev.disabled = lbIndex <= 0;
@@ -178,6 +191,38 @@ export function openLightbox(urls, index = 0, label = "Preview") {
   lbLabel = label;
   renderLightboxSlide();
   lbDialog.showModal();
+}
+
+lbDialog?.addEventListener("close", () => {
+  lbStage?.replaceChildren();
+});
+
+// ---------- Confirmation Modal ----------
+const confirmDialog = document.getElementById("confirmDialog");
+const confirmTitle = document.getElementById("confirmTitle");
+const confirmDesc = document.getElementById("confirmDesc");
+const confirmOkBtn = document.getElementById("confirmOkBtn");
+
+export function openConfirmDialog({
+  title = "Konfirmasi",
+  description = "",
+  confirmLabel = "Lanjutkan",
+  danger = false,
+} = {}) {
+  if (!confirmDialog) return Promise.resolve(false);
+  confirmTitle.textContent = title;
+  confirmDesc.textContent = description;
+  confirmOkBtn.textContent = confirmLabel;
+  confirmOkBtn.className = danger ? "btn btn-danger" : "btn btn-primary";
+  confirmDialog.returnValue = "";
+  return new Promise((resolve) => {
+    confirmDialog.addEventListener(
+      "close",
+      () => resolve(confirmDialog.returnValue === "confirm"),
+      { once: true }
+    );
+    confirmDialog.showModal();
+  });
 }
 
 // ---------- Decline Modal ----------

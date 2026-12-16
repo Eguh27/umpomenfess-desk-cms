@@ -15,12 +15,13 @@ dialog.desk-dialog--wide { width: min(94vw, 920px); }
 dialog.desk-dialog[open] {
   display: grid;
   gap: var(--space-s);
-  animation: dialog-in var(--dur) var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.desk-dialog[open] { animation: dialog-in var(--dur) var(--ease); }
 }
 dialog.desk-dialog:modal { overscroll-behavior: contain; }
 dialog.desk-dialog::backdrop {
-  background: rgba(15, 34, 30, 0.55);
-  backdrop-filter: blur(3px);
+  background: rgba(15, 34, 30, 0.58);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -114,11 +115,4 @@ dialog.desk-dialog::backdrop {
 
 @media (max-width: 760px) {
   .inspector-grid { grid-template-columns: 1fr; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
 }

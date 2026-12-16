@@ -10,39 +10,33 @@ import { renderSettings } from "./views/settings.js";
 
 const VIEWS = {
   overview: {
-    kicker: "umpomenfess-desk-cms",
     title: "Ringkasan Operasional",
     desc: "Pantau antrean teks-only otomatis, moderasi gambar Pinterest, waiting list, dan kuota IG.",
     render: renderOverview,
   },
   moderation: {
-    kicker: "pending_image_review",
     title: "Moderasi Gambar Pinterest",
     desc: "Tinjau kiriman yang menyertakan gambar Pinterest. Teks biasa tetap tayang otomatis tanpa moderasi.",
     render: renderModeration,
   },
   waiting: {
-    kicker: "waiting_manual",
     title: "Waiting List Manual",
     desc: "Publish ulang lewat Instagrapi atau Graph API, tandai selesai manual, atau kembalikan ke worker.",
     render: renderWaiting,
   },
   content: {
-    kicker: "Instagram API + Instagrapi",
     title: "Dashboard Konten IG",
     desc: "Kelola feed @umpomenfess, komentar, insights, dan Delete Content dengan sinkronisasi papan.",
     render: renderIgContent,
   },
   settings: {
-    kicker: "Auth & Diagnostik",
     title: "Pengaturan & Sesi",
-    desc: "Kelola login Instagrapi lokal dan periksa kapabilitas Instagram Login Graph API.",
+    desc: "Kelola login Instagrapi dan periksa kapabilitas Instagram Login Graph API.",
     render: renderSettings,
   },
 };
 
 const viewRoot = document.getElementById("viewRoot");
-const viewKicker = document.getElementById("viewKicker");
 const viewTitle = document.getElementById("viewTitle");
 const viewDesc = document.getElementById("viewDesc");
 
@@ -120,7 +114,6 @@ async function navigate(name) {
       btn.removeAttribute("aria-current");
     }
   });
-  viewKicker.textContent = meta.kicker;
   viewTitle.textContent = meta.title;
   viewDesc.textContent = meta.desc;
   await meta.render(viewRoot, ctx);

@@ -25,11 +25,6 @@
 }
 .card-meta .meta-text { margin-left: auto; }
 
-.slides-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: var(--space-xs);
-}
 .slide-thumb {
   position: relative;
   aspect-ratio: 4 / 5;
@@ -46,15 +41,19 @@
   object-fit: cover;
   transition: transform var(--dur) var(--ease);
 }
-.slide-thumb:hover img { transform: scale(1.03); }
+@media (prefers-reduced-motion: no-preference) {
+  .slide-thumb:hover img,
+  .media-card:hover .media-thumb img { transform: scale(1.03); }
+}
 .thumb-tag {
   position: absolute;
   padding: 2px var(--space-2xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-s);
   background: rgba(23, 63, 58, 0.86);
   color: var(--on-dark);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .slide-thumb .thumb-tag { left: var(--space-2xs); bottom: var(--space-2xs); }
 
@@ -139,6 +138,15 @@
 }
 .wait-head .meta-text { margin-left: auto; }
 .wait-error { font-size: var(--step--1); color: var(--ink-2); }
+.mod-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3xs) var(--space-xs);
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+.mod-source-item { white-space: nowrap; }
 
 .wait-dock {
   margin-top: var(--space-3xs);
@@ -234,7 +242,6 @@
   transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 .media-card:hover { border-color: var(--line-strong); box-shadow: var(--shadow-raise); }
-.media-card:hover .media-thumb img { transform: scale(1.03); }
 .media-thumb-btn {
   display: block;
   width: 100%;
@@ -280,8 +287,9 @@
 .media-stats {
   display: flex;
   gap: var(--space-s);
-  font-family: var(--font-mono);
-  font-size: var(--step--2);
+  font-size: var(--step--1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--ink-3);
 }
 .media-stats span { display: inline-flex; align-items: center; gap: var(--space-3xs); }

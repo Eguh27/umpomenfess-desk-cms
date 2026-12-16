@@ -36,9 +36,9 @@
   line-height: 1.1;
 }
 .brand-sub {
-  font-family: var(--font-mono);
   font-size: var(--step--2);
-  letter-spacing: 0.06em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   color: var(--on-dark-2);
 }
 
@@ -71,8 +71,9 @@
   padding: 1px var(--space-2xs);
   border-radius: var(--radius-pill);
   background: rgba(255, 253, 246, 0.12);
-  font-family: var(--font-mono);
   font-size: var(--step--2);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   text-align: center;
 }
 .nav-badge.is-nonzero { background: rgba(200, 69, 40, 0.34); color: #FFE3DA; }
@@ -136,14 +137,7 @@
 .status-item.is-warn .status-val { color: var(--warn); }
 .status-item.is-danger .status-val { color: var(--danger); }
 
-.kicker {
-  font-family: var(--font-mono);
-  font-size: var(--step--2);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--accent-dark);
-}
-.page-title { margin-top: var(--space-3xs); font-size: var(--step-4); }
+.page-title { font-size: var(--step-4); }
 .page-desc { max-width: 66ch; margin-top: var(--space-3xs); color: var(--ink-2); }
 
 @media (max-width: 900px) {

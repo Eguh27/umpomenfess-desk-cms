@@ -1,9 +1,9 @@
 /** View Waiting List Manual (waiting_manual): alur posting manual penuh + publish API + kelola antrean. */
-import { apiJson, copyText, escapeHtml, formatWib, safeUrl } from "../api.js";
+import { apiJson, copyText, escapeHtml, formatWib } from "../api.js";
 import { icon } from "../icons.js";
-import { bindTablist, openDeclineDialog, openLightbox, showToast } from "../ui.js";
+import { bindTablist, openConfirmDialog, openDeclineDialog, openLightbox, showToast } from "../ui.js";
 import { pollJobUntilDone } from "./moderation.js";
-import { emptyState, errorBanner, loadingState, setCardBusy } from "./shared.js";
+import { emptyState, errorBanner, loadingState, mediaPreviewColumn, setCardBusy } from "./shared.js";
 
 export async function renderWaiting(root, ctx) {
   root.innerHTML = loadingState("Memuat antrean waiting list manual…");
@@ -105,7 +105,12 @@ export async function renderWaiting(root, ctx) {
     });
 
     card.querySelector("[data-requeue]")?.addEventListener("click", async () => {
-      if (!confirm(`Kembalikan ${code} ke antrean worker otomatis?`)) return;
+      const confirmed = await openConfirmDialog({
+        title: `Kembalikan ${code} ke Worker?`,
+        description: "Kiriman akan masuk kembali ke antrean publish otomatis.",
+        confirmLabel: "Ya, Kembalikan",
+      });
+      if (!confirmed) return;
       setCardBusy(card, true);
       const res = await apiJson(`/api/waiting/${encodeURIComponent(code)}/requeue`, { method: "POST" });
       if (!res.ok) {
@@ -175,40 +180,12 @@ function renderManualDownloadControls(item) {
 }
 
 function renderMediaColumn(item) {
-  const urls = item.imageUrls || [];
-  const safeCode = escapeHtml(item.code);
-
-  if (!urls.length) {
-    return `
-      <div class="wait-media">
-        <div class="wait-empty-media">Gambar belum tersedia</div>
-      </div>
-    `;
-  }
-
-  const cover = `
-    <button type="button" class="slide-thumb wait-cover" data-zoom="0" aria-label="Perbesar ${safeCode} slide 1">
-      <img src="${escapeHtml(safeUrl(urls[0]))}" alt="Preview ${safeCode} slide 1" decoding="async" />
-      ${urls.length > 1 ? `<span class="thumb-tag">1/${urls.length}</span>` : ""}
-    </button>
-  `;
-
-  const thumbs = urls.length > 1
-    ? `<div class="wait-thumbs">${urls.map((url, idx) => `
-        <button type="button" class="slide-thumb" data-zoom="${idx}" aria-label="Perbesar ${safeCode} slide ${idx + 1}">
-          <img src="${escapeHtml(safeUrl(url))}" alt="Preview ${safeCode} slide ${idx + 1}" loading="lazy" />
-        </button>`).join("")}</div>`
-    : "";
-
-  return `
-    <div class="wait-media">
-      ${cover}
-      <div class="stack-xs">
-        ${thumbs}
-        ${renderManualDownloadControls(item)}
-      </div>
-    </div>
-  `;
+  return mediaPreviewColumn(
+    item.code,
+    item.imageUrls,
+    "Gambar belum tersedia",
+    renderManualDownloadControls(item)
+  );
 }
 
 function renderWaitingCard(item, igRule) {
