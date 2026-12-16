@@ -57,8 +57,11 @@ export function promptDeleteContent(item, onDeleted) {
   });
 }
 
-export function openPostInspector(item, onChanged) {
+export function openPostInspector(item, onChanged, ctx = null) {
   if (!inspectorDialog || !inspectorBody) return;
+  const canDelete = ctx ? ctx.can("ig:delete") : true;
+  const canEdit = ctx ? ctx.can("ig:edit") : true;
+  const canComment = ctx ? ctx.can("ig:comment") : true;
   const code = item.menfess?.submissionCode;
   inspectorTitle.textContent = code ? `Kelola Post Menfess ${code}` : `Kelola Media ${item.id}`;
   const slideUrl = safeUrl(item.mediaUrl || item.slides?.[0] || "");
@@ -75,7 +78,7 @@ export function openPostInspector(item, onChanged) {
           ${previewMedia}
         </div>
         ${permalink ? `<a class="btn btn-sm" href="${escapeHtml(permalink)}" target="_blank" rel="noopener noreferrer">${icon("external")}Buka di Instagram</a>` : ""}
-        <button type="button" class="btn btn-danger" id="inspDeleteBtn">${icon("trash")}Delete Content (Hapus IG)</button>
+        ${canDelete ? `<button type="button" class="btn btn-danger" id="inspDeleteBtn">${icon("trash")}Delete Content (Hapus IG)</button>` : ""}
       </div>
 
       <div>
@@ -94,17 +97,19 @@ export function openPostInspector(item, onChanged) {
             </div>
 
             <div class="field">
-              <label class="field-label" for="inspCaptionInput">Edit caption (via Instagrapi)</label>
-              <textarea id="inspCaptionInput" class="textarea">${escapeHtml(item.caption || "")}</textarea>
+              <label class="field-label" for="inspCaptionInput">${canEdit ? "Edit caption (via Instagrapi)" : "Caption"}</label>
+              <textarea id="inspCaptionInput" class="textarea" ${canEdit ? "" : "readonly"}>${escapeHtml(item.caption || "")}</textarea>
             </div>
             <div id="inspActionError" class="banner is-error" role="alert" hidden></div>
             <div id="inspActionStatus" class="banner is-info" role="status" hidden></div>
-            <div class="action-row">
-              <button type="button" class="btn btn-primary btn-sm" id="inspSaveCaption">${icon("check")}Simpan Caption</button>
-              <button type="button" class="btn-ghost btn-sm" id="inspPinBtn">${icon("pin")}Pin di Profil</button>
-              <button type="button" class="btn-ghost btn-sm" id="inspArchiveBtn">${icon("archive")}Arsipkan</button>
-              <button type="button" class="btn-ghost btn-sm" id="inspStoryBtn">${icon("share")}Bagikan ke Story</button>
-            </div>
+            ${canEdit ? `
+              <div class="action-row">
+                <button type="button" class="btn btn-primary btn-sm" id="inspSaveCaption">${icon("check")}Simpan Caption</button>
+                <button type="button" class="btn-ghost btn-sm" id="inspPinBtn">${icon("pin")}Pin di Profil</button>
+                <button type="button" class="btn-ghost btn-sm" id="inspArchiveBtn">${icon("archive")}Arsipkan</button>
+                <button type="button" class="btn-ghost btn-sm" id="inspStoryBtn">${icon("share")}Bagikan ke Story</button>
+              </div>
+            ` : ""}
           </div>
         </div>
 
@@ -137,7 +142,7 @@ export function openPostInspector(item, onChanged) {
     });
     if (tabName === "comments" && !commentsLoaded) {
       commentsLoaded = true;
-      void loadComments(item, inspectorBody.querySelector("#inspCommentsRoot"));
+      void loadComments(item, inspectorBody.querySelector("#inspCommentsRoot"), { canComment });
     }
     if (tabName === "insights" && !insightsLoaded) {
       insightsLoaded = true;
@@ -224,7 +229,7 @@ export function openPostInspector(item, onChanged) {
   inspectorDialog.showModal();
 }
 
-async function loadComments(item, container) {
+async function loadComments(item, container, { canComment = true } = {}) {
   container.innerHTML = loadingState("Memuat komentar…");
   const res = await apiJson(`/api/ig/media/${encodeURIComponent(item.id)}/comments`);
   if (!res.ok) {
@@ -234,25 +239,29 @@ async function loadComments(item, container) {
   const comments = res.data.comments || [];
   container.innerHTML = `
     <div class="stack">
-      <div class="action-split">
-        <div class="field grow">
-          <label class="field-label" for="newCommentInput">Tulis komentar baru</label>
-          <input id="newCommentInput" class="input" type="text" placeholder="Komentar sebagai @umpomenfess…" />
+      ${canComment ? `
+        <div class="action-split">
+          <div class="field grow">
+            <label class="field-label" for="newCommentInput">Tulis komentar baru</label>
+            <input id="newCommentInput" class="input" type="text" placeholder="Komentar sebagai @umpomenfess…" />
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="sendCommentBtn">Kirim</button>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" id="sendCommentBtn">Kirim</button>
-      </div>
+      ` : ""}
       <div id="commentErr" class="banner is-error" role="alert" hidden></div>
       <div class="comment-list">
         ${comments.length ? comments.map((c) => `
           <div class="comment-item ${c.hidden ? "is-hidden" : ""}">
             <div class="toolbar">
               <strong>@${escapeHtml(c.username)}</strong>
-              <div class="action-row">
-                <button type="button" class="btn-ghost btn-xs" data-hide-comment="${escapeHtml(c.id)}" data-hidden="${c.hidden ? "1" : "0"}">
-                  ${c.hidden ? "Tampilkan" : "Sembunyikan"}
-                </button>
-                <button type="button" class="btn-ghost btn-xs is-danger" data-del-comment="${escapeHtml(c.id)}">Hapus</button>
-              </div>
+              ${canComment ? `
+                <div class="action-row">
+                  <button type="button" class="btn-ghost btn-xs" data-hide-comment="${escapeHtml(c.id)}" data-hidden="${c.hidden ? "1" : "0"}">
+                    ${c.hidden ? "Tampilkan" : "Sembunyikan"}
+                  </button>
+                  <button type="button" class="btn-ghost btn-xs is-danger" data-del-comment="${escapeHtml(c.id)}">Hapus</button>
+                </div>
+              ` : ""}
             </div>
             <div>${escapeHtml(c.text)}</div>
           </div>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.auth import SessionManager
+from backend.auth import SessionManager, resolve_session_user
 from backend.config import (
     Settings,
     is_https_request,
@@ -22,8 +23,10 @@ from backend.db import Database
 from backend.ig_graph import InstagramGraphClient
 from backend.ig_private import InstaPrivateClient
 from backend.ig_service import IgService
+from backend.rbac import AuthRequiredError, PermissionDeniedError
 from backend.repo_menfess import MenfessRepo
-from backend.routers import auth, ig_auth, ig_content, moderation, overview, waiting
+from backend.repo_rbac import RbacRepo
+from backend.routers import admin_rbac, audit, auth, ig_auth, ig_content, moderation, overview, waiting
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 _MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -51,6 +54,7 @@ def create_app(
     settings: Settings | None = None,
     *,
     repo: MenfessRepo | None = None,
+    rbac: RbacRepo | None = None,
     graph: InstagramGraphClient | None = None,
     private: InstaPrivateClient | None = None,
     prewarm: bool = True,
@@ -58,6 +62,7 @@ def create_app(
     cfg = settings or load_settings()
     db = Database(cfg.database_url)
     repo_inst = repo or MenfessRepo(db)
+    rbac_inst = rbac if rbac is not None else RbacRepo(db)
     graph_inst = graph or InstagramGraphClient(
         cfg.ig_user_id,
         cfg.ig_access_token,
@@ -72,8 +77,13 @@ def create_app(
         if repo is None:
             try:
                 db.open()
-            except Exception:
-                pass
+            except Exception as exc:
+                print(f"[DB] Gagal membuka pool Postgres saat startup: {exc}", file=sys.stderr)
+        if rbac is None and db.configured:
+            try:
+                rbac_inst.ensure_schema_and_seed()
+            except Exception as exc:
+                print(f"[RBAC] Gagal inisialisasi skema/seed RBAC saat startup: {exc}", file=sys.stderr)
         if prewarm and private is None:
             def _warm() -> None:
                 try:
@@ -94,7 +104,26 @@ def create_app(
     )
     app.state.settings = cfg
     app.state.auth = auth_mgr
+    app.state.rbac = rbac_inst
     app.state.service = service
+
+    @app.exception_handler(AuthRequiredError)
+    async def _handle_auth_required(request: Request, exc: AuthRequiredError):
+        response = JSONResponse(
+            {"ok": False, "error": exc.message, "authRequired": True},
+            401,
+        )
+        _apply_security_headers(response, request, is_api=request.url.path.startswith("/api/"))
+        return response
+
+    @app.exception_handler(PermissionDeniedError)
+    async def _handle_permission_denied(request: Request, exc: PermissionDeniedError):
+        response = JSONResponse(
+            {"ok": False, "error": exc.message, "forbidden": True},
+            403,
+        )
+        _apply_security_headers(response, request, is_api=request.url.path.startswith("/api/"))
+        return response
 
     @app.middleware("http")
     async def security_and_auth_middleware(request: Request, call_next):
@@ -106,10 +135,11 @@ def create_app(
             _apply_security_headers(response, request, is_api=False)
             return response
 
-        # Fail closed on non-loopback hosts when admin credentials are not configured
-        if not cfg.auth_configured and not is_loopback_request(request):
+        # Fail closed on non-loopback hosts when neither .env auth nor DB RBAC is configured
+        auth_ready = cfg.auth_configured or rbac_inst.configured
+        if not auth_ready and not is_loopback_request(request):
             response = JSONResponse(
-                {"ok": False, "error": "ADMIN_PASSWORD belum dikonfigurasi di server."},
+                {"ok": False, "error": "ADMIN_PASSWORD atau DATABASE_URL belum dikonfigurasi di server."},
                 503,
             )
             _apply_security_headers(response, request, is_api=is_api)
@@ -131,8 +161,9 @@ def create_app(
             return response
 
         if is_api and path not in _PUBLIC_API_PATHS:
-            session = auth_mgr.read_session(request)
-            if session is None:
+            raw_session = auth_mgr.read_session(request)
+            principal = resolve_session_user(raw_session, cfg, rbac_inst)
+            if principal is None:
                 response = JSONResponse(
                     {
                         "ok": False,
@@ -143,7 +174,8 @@ def create_app(
                 )
                 _apply_security_headers(response, request, is_api=True)
                 return response
-            request.state.admin_user = session["username"]
+            request.state.user = principal
+            request.state.admin_user = principal.username
 
         response = await call_next(request)
         _apply_security_headers(response, request, is_api=is_api)
@@ -155,6 +187,8 @@ def create_app(
     app.include_router(waiting.router)
     app.include_router(ig_content.router)
     app.include_router(ig_auth.router)
+    app.include_router(admin_rbac.router)
+    app.include_router(audit.router)
 
     @app.get("/", include_in_schema=False)
     def index():

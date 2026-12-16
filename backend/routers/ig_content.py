@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 
+from backend.config import client_ip
 from backend.ig_private import SessionExpiredError
 from backend.ig_service import ServiceError
+from backend.rbac import UserPrincipal, require_permission
 
 router = APIRouter(prefix="/api/ig")
 
@@ -18,23 +20,23 @@ def _err_response(exc: ServiceError) -> JSONResponse:
     )
 
 
-@router.get("/profile")
+@router.get("/profile", dependencies=[Depends(require_permission("ig:read"))])
 def ig_profile(request: Request) -> JSONResponse:
     return JSONResponse(request.app.state.service.get_profile())
 
 
-@router.get("/quota")
+@router.get("/quota", dependencies=[Depends(require_permission("ig:read"))])
 def ig_quota(request: Request) -> JSONResponse:
     return JSONResponse(request.app.state.service.get_quota())
 
 
-@router.get("/insights")
+@router.get("/insights", dependencies=[Depends(require_permission("ig:read"))])
 def ig_insights(request: Request, period: str = Query(default="day")) -> JSONResponse:
     safe_period = period if period in ("day", "week", "days_28") else "day"
     return JSONResponse(request.app.state.service.get_account_insights(period=safe_period))
 
 
-@router.get("/media")
+@router.get("/media", dependencies=[Depends(require_permission("ig:read"))])
 def ig_media_list(
     request: Request,
     source: str = Query(default="auto"),
@@ -57,7 +59,7 @@ def ig_media_list(
         return _err_response(exc)
 
 
-@router.get("/media/{media_id}/insights")
+@router.get("/media/{media_id}/insights", dependencies=[Depends(require_permission("ig:read"))])
 def ig_media_insights(
     media_id: str,
     request: Request,
@@ -69,7 +71,7 @@ def ig_media_insights(
         return _err_response(exc)
 
 
-@router.get("/media/{media_id}/comments")
+@router.get("/media/{media_id}/comments", dependencies=[Depends(require_permission("ig:read"))])
 def ig_media_comments(
     media_id: str,
     request: Request,
@@ -81,7 +83,7 @@ def ig_media_comments(
         return _err_response(exc)
 
 
-@router.post("/media/{media_id}/comments")
+@router.post("/media/{media_id}/comments", dependencies=[Depends(require_permission("ig:comment"))])
 def ig_post_comment(media_id: str, request: Request, payload: dict | None = None) -> JSONResponse:
     data = payload or {}
     try:
@@ -96,7 +98,7 @@ def ig_post_comment(media_id: str, request: Request, payload: dict | None = None
         return _err_response(exc)
 
 
-@router.post("/comments/{comment_id}/reply")
+@router.post("/comments/{comment_id}/reply", dependencies=[Depends(require_permission("ig:comment"))])
 def ig_reply_comment(comment_id: str, request: Request, payload: dict | None = None) -> JSONResponse:
     data = payload or {}
     try:
@@ -111,7 +113,7 @@ def ig_reply_comment(comment_id: str, request: Request, payload: dict | None = N
         return _err_response(exc)
 
 
-@router.post("/comments/{comment_id}/hide")
+@router.post("/comments/{comment_id}/hide", dependencies=[Depends(require_permission("ig:comment"))])
 def ig_hide_comment(comment_id: str, request: Request, payload: dict | None = None) -> JSONResponse:
     hide = bool((payload or {}).get("hide", True))
     try:
@@ -120,7 +122,7 @@ def ig_hide_comment(comment_id: str, request: Request, payload: dict | None = No
         return _err_response(exc)
 
 
-@router.delete("/comments/{comment_id}")
+@router.delete("/comments/{comment_id}", dependencies=[Depends(require_permission("ig:comment"))])
 def ig_delete_comment(
     comment_id: str,
     request: Request,
@@ -132,7 +134,7 @@ def ig_delete_comment(
         return _err_response(exc)
 
 
-@router.patch("/media/{media_id}/caption")
+@router.patch("/media/{media_id}/caption", dependencies=[Depends(require_permission("ig:edit"))])
 def ig_edit_caption(media_id: str, request: Request, payload: dict | None = None) -> JSONResponse:
     caption = str((payload or {}).get("caption") or "").strip()
     if not caption:
@@ -146,7 +148,7 @@ def ig_edit_caption(media_id: str, request: Request, payload: dict | None = None
         return JSONResponse({"ok": False, "error": f"Gagal mengubah caption: {exc}"}, 502)
 
 
-@router.post("/media/{media_id}/archive")
+@router.post("/media/{media_id}/archive", dependencies=[Depends(require_permission("ig:edit"))])
 def ig_archive_media(media_id: str, request: Request, payload: dict | None = None) -> JSONResponse:
     revert = bool((payload or {}).get("revert", False))
     try:
@@ -158,7 +160,7 @@ def ig_archive_media(media_id: str, request: Request, payload: dict | None = Non
         return JSONResponse({"ok": False, "error": f"Gagal arsipkan media: {exc}"}, 502)
 
 
-@router.post("/media/{media_id}/pin")
+@router.post("/media/{media_id}/pin", dependencies=[Depends(require_permission("ig:edit"))])
 def ig_pin_media(media_id: str, request: Request, payload: dict | None = None) -> JSONResponse:
     revert = bool((payload or {}).get("revert", False))
     try:
@@ -170,7 +172,7 @@ def ig_pin_media(media_id: str, request: Request, payload: dict | None = None) -
         return JSONResponse({"ok": False, "error": f"Gagal pin media: {exc}"}, 502)
 
 
-@router.post("/media/{media_id}/story")
+@router.post("/media/{media_id}/story", dependencies=[Depends(require_permission("ig:edit"))])
 def ig_share_story(media_id: str, request: Request) -> JSONResponse:
     try:
         res = request.app.state.service.private.share_to_story(media_id)
@@ -182,13 +184,20 @@ def ig_share_story(media_id: str, request: Request) -> JSONResponse:
 
 
 @router.delete("/media/{media_id}")
-def ig_delete_media(media_id: str, request: Request, payload: dict | None = None) -> JSONResponse:
+def ig_delete_media(
+    media_id: str,
+    request: Request,
+    payload: dict | None = None,
+    user: UserPrincipal = Depends(require_permission("ig:delete")),
+) -> JSONResponse:
     data = payload or {}
     method = str(data.get("method") or request.query_params.get("method") or "auto").lower()
     reason = data.get("reason") or request.query_params.get("reason")
     permalink = data.get("permalink") or request.query_params.get("permalink")
     code = data.get("code") or request.query_params.get("code")
     sync_db = data.get("sync_db", True)
+    rbac = request.app.state.rbac
+    ip = client_ip(request)
     try:
         res = request.app.state.service.delete_content(
             media_id,
@@ -198,6 +207,37 @@ def ig_delete_media(media_id: str, request: Request, payload: dict | None = None
             code=code,
             sync_db=bool(sync_db),
         )
+        rbac.write_audit(
+            "menfess",
+            user,
+            "menfess.delete",
+            submission_code=res.get("takedownCode") or (str(code) if code else None),
+            target_id=media_id,
+            status="success",
+            detail={
+                "method": method,
+                "deleted_via": res.get("deletedVia"),
+                "reason": reason,
+                "sync_db": bool(sync_db),
+                "db_synced": res.get("dbSynced"),
+            },
+            ip_address=ip,
+        )
         return JSONResponse(res)
     except ServiceError as exc:
+        rbac.write_audit(
+            "menfess",
+            user,
+            "menfess.delete",
+            submission_code=str(code) if code else None,
+            target_id=media_id,
+            status="failed",
+            detail={
+                "method": method,
+                "reason": reason,
+                "sync_db": bool(sync_db),
+                "error": str(exc),
+            },
+            ip_address=ip,
+        )
         return _err_response(exc)

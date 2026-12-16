@@ -93,7 +93,29 @@
           <span data-icon="sliders"></span>
           <span class="nav-text">Pengaturan &amp; Sesi</span>
         </button>
+        <button type="button" class="nav-item" data-nav="admin" hidden>
+          <span data-icon="users"></span>
+          <span class="nav-text">User &amp; Role</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="audit" hidden>
+          <span data-icon="activity"></span>
+          <span class="nav-text">Log Aktivitas</span>
+        </button>
       </nav>
+
+      <div class="sidebar-account" id="sidebarAccount" hidden>
+        <div class="sidebar-account-info">
+          <div class="sidebar-account-name" id="accountDisplayName">—</div>
+          <div class="sidebar-account-meta">
+            <span class="role-pill" id="accountRoleBadge">—</span>
+            <span class="sidebar-account-user" id="accountUsername"></span>
+          </div>
+        </div>
+        <button type="button" class="sidebar-account-btn" id="btnChangePassword" hidden>
+          <span data-icon="key"></span>
+          <span>Ganti Password</span>
+        </button>
+      </div>
     </aside>
 
     <main id="main" class="desk-main" tabindex="-1">
@@ -123,6 +145,13 @@
           <p class="page-desc" id="viewDesc">Memuat status antrean, kuota Instagram, dan kontrol konten.</p>
         </div>
       </header>
+
+      <div id="passwordWarnBanner" class="banner is-warn password-warn-banner" role="status" hidden>
+        <span>Password akun Anda masih menggunakan password awal/reset. Demi keamanan, segera ganti password Anda.</span>
+        <button type="button" class="btn btn-sm btn-primary" id="btnWarnChangePassword">
+          <span data-icon="key"></span>Ganti Password Sekarang
+        </button>
+      </div>
 
       <div id="viewRoot" class="view-root"></div>
     </main>
@@ -209,6 +238,30 @@
     <form method="dialog" class="dialog-foot">
       <button type="submit" value="cancel" class="btn" autofocus>Batal</button>
       <button type="submit" value="confirm" class="btn btn-primary" id="confirmOkBtn">Lanjutkan</button>
+    </form>
+  </dialog>
+
+  <dialog id="changePasswordDialog" class="desk-dialog" closedby="closerequest" aria-labelledby="changePassTitle">
+    <h2 id="changePassTitle" class="dialog-title">Ganti Password</h2>
+    <p class="dialog-desc">Masukkan password lama lalu tentukan password baru minimal 8 karakter. Sesi pada perangkat lain akan otomatis dicabut.</p>
+    <form id="changePasswordForm" class="stack">
+      <div class="field">
+        <label class="field-label" for="cpCurrentInput">Password lama</label>
+        <input id="cpCurrentInput" class="input" type="password" autocomplete="current-password" required />
+      </div>
+      <div class="field">
+        <label class="field-label" for="cpNewInput">Password baru (min. 8 karakter)</label>
+        <input id="cpNewInput" class="input" type="password" autocomplete="new-password" minlength="8" required />
+      </div>
+      <div class="field">
+        <label class="field-label" for="cpConfirmInput">Konfirmasi password baru</label>
+        <input id="cpConfirmInput" class="input" type="password" autocomplete="new-password" minlength="8" required />
+      </div>
+      <div id="changePasswordError" class="banner is-error" role="alert" hidden></div>
+      <div class="dialog-foot">
+        <button type="button" class="btn" id="cpCancelBtn">Batal</button>
+        <button type="submit" class="btn btn-primary" id="cpSubmitBtn">Simpan Password Baru</button>
+      </div>
     </form>
   </dialog>
 

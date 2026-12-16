@@ -9,8 +9,8 @@ export async function renderWaiting(root, ctx) {
   root.innerHTML = loadingState("Memuat antrean waiting list manual…");
   const { ok, data } = await apiJson("/api/waiting");
 
-  if (!ok && data.dbError) {
-    root.innerHTML = errorBanner(data.dbError);
+  if (!ok) {
+    root.innerHTML = errorBanner(data.dbError || data.error || "Gagal memuat waiting list.");
     return;
   }
 
@@ -32,7 +32,9 @@ export async function renderWaiting(root, ctx) {
     return;
   }
 
-  root.innerHTML = `<div class="queue-list">${items.map((item) => renderWaitingCard(item, igRule)).join("")}</div>`;
+  const canManage = ctx.can("waiting:manage");
+  const canPublish = ctx.can("waiting:publish");
+  root.innerHTML = `<div class="queue-list">${items.map((item) => renderWaitingCard(item, igRule, { canManage, canPublish })).join("")}</div>`;
 
   root.querySelectorAll("[data-wait-card]").forEach((card) => {
     const code = card.dataset.code;
@@ -188,7 +190,7 @@ function renderMediaColumn(item) {
   );
 }
 
-function renderWaitingCard(item, igRule) {
+function renderWaitingCard(item, igRule, { canManage = true, canPublish = true } = {}) {
   const safeCode = escapeHtml(item.code);
   const toneClass = item.cause?.tone === "quota" || item.cause?.tone === "attempt" ? "is-danger" : "is-warn";
   const attemptsMeta = item.attempts > 0 ? ` · ${item.attempts}× coba` : "";
@@ -219,45 +221,53 @@ function renderWaitingCard(item, igRule) {
           <pre class="caption-box is-compact" tabindex="0">${escapeHtml(item.caption)}</pre>
         </div>
 
-        <div class="wait-dock">
-          <div class="wait-dock-bar">
-            <div class="tablist wait-tabs" role="tablist" aria-label="Metode publish ${safeCode}" data-wait-tabs>
-              <button type="button" role="tab" id="wt-man-${safeCode}" aria-selected="true" tabindex="0" class="tab-btn" data-tab="manual">Posting manual</button>
-              <button type="button" role="tab" id="wt-api-${safeCode}" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="api">Publish API</button>
-            </div>
-            <div class="wait-secondary">
-              <button type="button" class="btn-ghost" data-requeue>${icon("undo")}Ke worker</button>
-              <button type="button" class="btn-ghost is-danger" data-fail>${icon("x")}Failed</button>
-            </div>
-          </div>
-
-          <div id="wp-man-${safeCode}" role="tabpanel" aria-labelledby="wt-man-${safeCode}" class="wait-panel" data-wait-panel="manual" tabindex="0">
-            <div class="action-split">
-              <div class="field grow">
-                <div class="toolbar">
-                  <label class="field-label" for="perm-${safeCode}">URL post IG (opsional)</label>
-                  <a class="link-btn text-sm" href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Buka Instagram</a>
+        ${(canManage || canPublish) ? `
+          <div class="wait-dock">
+            <div class="wait-dock-bar">
+              <div class="tablist wait-tabs" role="tablist" aria-label="Metode publish ${safeCode}" data-wait-tabs>
+                ${canManage ? `<button type="button" role="tab" id="wt-man-${safeCode}" aria-selected="true" tabindex="0" class="tab-btn" data-tab="manual">Posting manual</button>` : ""}
+                ${canPublish ? `<button type="button" role="tab" id="wt-api-${safeCode}" aria-selected="${canManage ? "false" : "true"}" tabindex="${canManage ? "-1" : "0"}" class="tab-btn" data-tab="api">Publish API</button>` : ""}
+              </div>
+              ${canManage ? `
+                <div class="wait-secondary">
+                  <button type="button" class="btn-ghost" data-requeue>${icon("undo")}Ke worker</button>
+                  <button type="button" class="btn-ghost is-danger" data-fail>${icon("x")}Failed</button>
                 </div>
-                <input id="perm-${safeCode}" class="input" data-permalink type="url" placeholder="https://www.instagram.com/p/…" />
-              </div>
-              <button type="button" class="btn btn-primary" data-complete>${icon("check")}Tandai Published</button>
+              ` : ""}
             </div>
-          </div>
 
-          <div id="wp-api-${safeCode}" role="tabpanel" aria-labelledby="wt-api-${safeCode}" class="wait-panel" data-wait-panel="api" hidden>
-            <div class="stack-xs">
-              <div class="action-row">
-                <button type="button" class="btn" data-publish-via="instagrapi" ${item.imageUrls.length ? "" : "disabled"}>
-                  ${icon("zap")}Publish via Instagrapi
-                </button>
-                <button type="button" class="btn btn-accent" data-publish-via="graph" ${item.imageUrls.length ? "" : "disabled"}>
-                  ${icon("zap")}Publish via Graph API
-                </button>
+            ${canManage ? `
+              <div id="wp-man-${safeCode}" role="tabpanel" aria-labelledby="wt-man-${safeCode}" class="wait-panel" data-wait-panel="manual" tabindex="0">
+                <div class="action-split">
+                  <div class="field grow">
+                    <div class="toolbar">
+                      <label class="field-label" for="perm-${safeCode}">URL post IG (opsional)</label>
+                      <a class="link-btn text-sm" href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Buka Instagram</a>
+                    </div>
+                    <input id="perm-${safeCode}" class="input" data-permalink type="url" placeholder="https://www.instagram.com/p/…" />
+                  </div>
+                  <button type="button" class="btn btn-primary" data-complete>${icon("check")}Tandai Published</button>
+                </div>
               </div>
-              <span class="meta-text">${escapeHtml(ruleNote)}</span>
-            </div>
+            ` : ""}
+
+            ${canPublish ? `
+              <div id="wp-api-${safeCode}" role="tabpanel" aria-labelledby="wt-api-${safeCode}" class="wait-panel" data-wait-panel="api" ${canManage ? "hidden" : 'tabindex="0"'}>
+                <div class="stack-xs">
+                  <div class="action-row">
+                    <button type="button" class="btn" data-publish-via="instagrapi" ${item.imageUrls.length ? "" : "disabled"}>
+                      ${icon("zap")}Publish via Instagrapi
+                    </button>
+                    <button type="button" class="btn btn-accent" data-publish-via="graph" ${item.imageUrls.length ? "" : "disabled"}>
+                      ${icon("zap")}Publish via Graph API
+                    </button>
+                  </div>
+                  <span class="meta-text">${escapeHtml(ruleNote)}</span>
+                </div>
+              </div>
+            ` : ""}
           </div>
-        </div>
+        ` : ""}
       </div>
     </article>
   `;

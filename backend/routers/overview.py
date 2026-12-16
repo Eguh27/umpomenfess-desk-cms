@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
+
+from backend.rbac import require_permission
 
 router = APIRouter()
 
@@ -27,7 +29,7 @@ def service_status(request: Request) -> JSONResponse:
     })
 
 
-@router.get("/api/overview")
+@router.get("/api/overview", dependencies=[Depends(require_permission("overview:read"))])
 def api_overview(request: Request) -> JSONResponse:
     service = request.app.state.service
     db_data = None

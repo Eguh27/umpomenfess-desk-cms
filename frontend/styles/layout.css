@@ -79,6 +79,72 @@
 .nav-badge.is-nonzero { background: rgba(200, 69, 40, 0.34); color: #FFE3DA; }
 .nav-item[aria-current="page"] .nav-badge { background: var(--accent); color: var(--on-dark); }
 
+.sidebar-account {
+  margin-top: auto;
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  border-top: 1px solid rgba(255, 253, 246, 0.14);
+}
+.sidebar-account-info {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.sidebar-account-name {
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: var(--on-dark);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-account-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sidebar-account-user {
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  color: var(--on-dark-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.role-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(200, 69, 40, 0.28);
+  color: #FFE3DA;
+  font-size: var(--step--2);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.sidebar-account-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--space-xs);
+  border: 1px solid rgba(255, 253, 246, 0.22);
+  border-radius: var(--radius);
+  background: rgba(255, 253, 246, 0.06);
+  color: var(--on-dark);
+  font-size: var(--step--1);
+  font-weight: 700;
+  cursor: pointer;
+}
+.sidebar-account-btn:hover {
+  background: rgba(255, 253, 246, 0.14);
+}
+
 .desk-main {
   min-width: 0;
   display: grid;
@@ -87,7 +153,7 @@
   padding: var(--space-m) clamp(var(--space-s), 3vw, var(--space-xl)) var(--space-2xl);
   background: linear-gradient(180deg, rgba(191, 232, 234, 0.42) 0%, rgba(220, 243, 243, 0.14) 150px, transparent 300px);
 }
-.topbar, .view-root {
+.topbar, .view-root, .password-warn-banner {
   width: 100%;
   max-width: 1280px;
   margin-inline: auto;

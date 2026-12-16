@@ -208,7 +208,7 @@ export async function renderIgContent(root, ctx) {
     mediaRegion.innerHTML = `
       ${notices}
       ${filtered.length
-        ? `<div class="media-grid">${filtered.map(renderMediaCard).join("")}</div>`
+        ? `<div class="media-grid">${filtered.map((item) => renderMediaCard(item, { canDelete: ctx.can("ig:delete") })).join("")}</div>`
         : emptyState({
             iconName: "instagram",
             title: isReelsTab ? "Belum ada Reels yang cocok" : "Belum ada konten yang cocok",
@@ -226,7 +226,7 @@ export async function renderIgContent(root, ctx) {
     mediaRegion.querySelectorAll("[data-inspect]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const item = baseItems.find((m) => m.id === btn.dataset.inspect);
-        if (item) openPostInspector(item, () => renderIgContent(root, ctx));
+        if (item) openPostInspector(item, () => renderIgContent(root, ctx), ctx);
       });
     });
 
@@ -274,7 +274,7 @@ export async function renderIgContent(root, ctx) {
   renderFeed();
 }
 
-function renderMediaCard(item) {
+function renderMediaCard(item, { canDelete = true } = {}) {
   const thumb = safeUrl(item.mediaUrl || item.slides?.[0] || "");
   const code = item.menfess?.submissionCode;
   const safeId = escapeHtml(item.id);
@@ -302,7 +302,7 @@ function renderMediaCard(item) {
         </div>
         <div class="media-actions">
           <button type="button" class="btn-ghost btn-xs" data-inspect="${safeId}">Kelola</button>
-          <button type="button" class="btn-ghost btn-xs is-danger" data-quick-delete="${safeId}" aria-label="Hapus konten ${escapeHtml(code || item.id)}">${icon("trash")}</button>
+          ${canDelete ? `<button type="button" class="btn-ghost btn-xs is-danger" data-quick-delete="${safeId}" aria-label="Hapus konten ${escapeHtml(code || item.id)}">${icon("trash")}</button>` : ""}
         </div>
       </div>
     </article>
