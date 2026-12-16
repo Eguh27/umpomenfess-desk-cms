@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+session.json
+*.session
+*.md
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+*.log
+tests
+.DS_Store
+Thumbs.db

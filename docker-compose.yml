@@ -1,0 +1,25 @@
+services:
+  desk-cms:
+    build: .
+    container_name: umpomenfess-desk-cms
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8789"
+      IG_SESSION_FILE: "/data/session.json"
+    ports:
+      - "127.0.0.1:${PORT:-8789}:8789"
+    volumes:
+      - desk_data:/data
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  desk_data:
