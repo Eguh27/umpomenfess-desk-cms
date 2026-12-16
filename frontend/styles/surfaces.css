@@ -146,3 +146,106 @@
 @media (max-width: 760px) {
   .flow-note { grid-template-columns: 1fr; }
 }
+
+/* RBAC & Audit Log UI */
+.rbac-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-m);
+}
+.role-card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-s);
+  padding: var(--space-m);
+  border: var(--border);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.perm-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-s);
+}
+.perm-group {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: var(--space-xs) var(--space-s);
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+.perm-group-title {
+  font-size: var(--step--1);
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+.perm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--step--1);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.perm-check input {
+  margin-top: 3px;
+  flex: none;
+}
+.perm-check-label {
+  display: grid;
+  gap: 1px;
+}
+.perm-check-label strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.perm-check-label code {
+  font-size: var(--step--2);
+  color: var(--ink-3);
+}
+.badge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: var(--border);
+  background: var(--surface-muted);
+  font-size: var(--step--2);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.badge-chip.is-ok { background: var(--ok-soft, #E6F5EC); color: var(--ok); border-color: rgba(25, 118, 70, 0.22); }
+.badge-chip.is-warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(138, 79, 12, 0.22); }
+.badge-chip.is-danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(178, 42, 27, 0.22); }
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-xs);
+}
+.filter-bar .field {
+  min-width: 170px;
+}
+.audit-detail {
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  color: var(--ink-2);
+  max-width: 360px;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s);
+  padding-top: var(--space-s);
+  border-top: var(--border);
+}

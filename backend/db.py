@@ -61,6 +61,10 @@ class Database:
         with self._ensure_pool().connection() as conn:
             return conn.execute(sql, params).fetchall()
 
+    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> None:
+        with self._ensure_pool().connection() as conn:
+            conn.execute(sql, params)
+
     def ping(self) -> bool:
         if not self.configured:
             return False

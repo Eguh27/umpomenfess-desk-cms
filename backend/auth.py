@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import Request, Response
 
 from backend.config import Settings, is_https_request
+from backend.rbac import UserPrincipal, env_super_admin_principal
 
 HTTPS_COOKIE_NAME = "__Host-desk_session"
 HTTP_COOKIE_NAME = "desk_session"
@@ -105,10 +106,20 @@ class SessionManager:
         self._failures: dict[str, list[float]] = {}
         self._lock = threading.Lock()
 
-    def issue_token(self, username: str) -> str:
+    def issue_token(
+        self,
+        username: str,
+        *,
+        uid: int | None = None,
+        token_version: int = 1,
+        source: str = "env",
+    ) -> str:
         now = int(time.time())
         payload = {
             "u": username,
+            "uid": uid,
+            "tv": int(token_version),
+            "src": source if source in ("db", "env") else "env",
             "iat": now,
             "exp": now + self.ttl_seconds,
             "n": secrets.token_hex(8),
@@ -136,7 +147,16 @@ class SessionManager:
             return None
         if exp <= int(time.time()):
             return None
-        return {"username": username, "exp": exp}
+        uid = payload.get("uid")
+        if uid is not None and not isinstance(uid, int):
+            return None
+        raw_tv = payload.get("tv", 1)
+        if not isinstance(raw_tv, int) or raw_tv < 1:
+            return None
+        src = payload.get("src", "env")
+        if src not in ("db", "env"):
+            return None
+        return {"uid": uid, "username": username, "tv": raw_tv, "src": src, "exp": exp}
 
     def read_session(self, request: Request) -> dict[str, Any] | None:
         if is_https_request(request):
@@ -145,12 +165,26 @@ class SessionManager:
             token = request.cookies.get(HTTP_COOKIE_NAME) or request.cookies.get(HTTPS_COOKIE_NAME)
         return self.verify_token(token)
 
-    def set_cookie(self, response: Response, request: Request, username: str) -> None:
+    def set_cookie(
+        self,
+        response: Response,
+        request: Request,
+        username: str,
+        *,
+        uid: int | None = None,
+        token_version: int = 1,
+        source: str = "env",
+    ) -> None:
         https = is_https_request(request)
         name = HTTPS_COOKIE_NAME if https else HTTP_COOKIE_NAME
         response.set_cookie(
             key=name,
-            value=self.issue_token(username),
+            value=self.issue_token(
+                username,
+                uid=uid,
+                token_version=token_version,
+                source=source,
+            ),
             max_age=self.ttl_seconds,
             httponly=True,
             secure=https,
@@ -196,6 +230,41 @@ class SessionManager:
     def clear_failures(self, ip: str) -> None:
         with self._lock:
             self._failures.pop(ip, None)
+
+
+def resolve_session_user(
+    session: dict[str, Any] | None,
+    settings: Settings,
+    rbac: Any,
+) -> UserPrincipal | None:
+    """Resolve payload token sesi menjadi UserPrincipal aktif (DB atau bypass .env)."""
+    if session is None:
+        return None
+    src = session.get("src", "env")
+    if src == "env":
+        if not settings.auth_configured:
+            return None
+        u_digest = hashlib.sha256(str(session.get("username") or "").strip().encode("utf-8")).digest()
+        exp_digest = hashlib.sha256(settings.admin_username.strip().encode("utf-8")).digest()
+        if not hmac.compare_digest(u_digest, exp_digest):
+            return None
+        return env_super_admin_principal(settings.admin_username)
+
+    if src == "db":
+        uid = session.get("uid")
+        if not isinstance(uid, int) or rbac is None or not rbac.configured:
+            return None
+        try:
+            principal = rbac.resolve_user(uid)
+        except Exception:
+            return None
+        if principal is None or not principal.is_active:
+            return None
+        if principal.token_version != session.get("tv"):
+            return None
+        return principal
+
+    return None
 
 
 if __name__ == "__main__":

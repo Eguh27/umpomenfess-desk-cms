@@ -51,7 +51,12 @@ def test_unauthenticated_api_blocked_while_health_and_session_public():
 
     session = client.get("/api/auth/session")
     assert session.status_code == 200
-    assert session.json() == {"authenticated": False, "username": None, "authConfigured": True}
+    assert session.json() == {
+        "authenticated": False,
+        "username": None,
+        "authConfigured": True,
+        "user": None,
+    }
 
     for endpoint in ("/api/overview", "/api/status", "/api/moderation", "/api/waiting", "/api/ig/media"):
         res = client.get(endpoint)
@@ -67,7 +72,11 @@ def test_login_logout_flow_http_and_https_cookies():
 
     ok = client.post("/api/auth/login", json={"username": "admin", "password": "secret-pass"})
     assert ok.status_code == 200
-    assert ok.json() == {"ok": True, "username": "admin"}
+    ok_body = ok.json()
+    assert ok_body["ok"] is True
+    assert ok_body["username"] == "admin"
+    assert ok_body["user"]["role"] == "super_admin"
+    assert ok_body["user"]["source"] == "env"
     assert "desk_session=" in ok.headers.get("set-cookie", "")
 
     status = client.get("/api/status")

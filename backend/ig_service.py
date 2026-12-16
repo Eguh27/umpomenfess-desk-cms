@@ -8,7 +8,7 @@ import time
 import traceback
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 from backend.config import Settings
 from backend.domain import (
@@ -419,6 +419,7 @@ class IgService:
         *,
         via: str = "instagrapi",
         allowed_statuses: tuple[str, ...] = ("waiting_manual",),
+        on_complete: Callable[[PublishJob], None] | None = None,
     ) -> PublishJob:
         if via not in ("instagrapi", "graph"):
             raise ServiceError(400, "Jalur publish harus 'instagrapi' atau 'graph'.")
@@ -442,7 +443,7 @@ class IgService:
         job = self._new_job(item.code, via)
         thread = threading.Thread(
             target=self._run_publish_job,
-            args=(job, item, allowed_statuses),
+            args=(job, item, allowed_statuses, on_complete),
             name=f"publish-{item.code}",
             daemon=True,
         )
@@ -454,50 +455,58 @@ class IgService:
         job: PublishJob,
         item: MenfessItem,
         allowed_statuses: tuple[str, ...],
+        on_complete: Callable[[PublishJob], None] | None = None,
     ) -> None:
-        with self._publish_lock:
-            try:
-                if job.via == "graph":
-                    media_id, permalink = self.graph.publish_media(item.image_urls, item.caption)
-                else:
-                    if not self.private.state.ready:
-                        self.private.ensure(self.settings.ig_sessionid)
-
-                    def _on_wait(sec: float) -> None:
-                        job.message = f"Menunggu jeda aman Instagrapi ({math.ceil(sec)} detik)…"
-
-                    media_id, permalink = self.private.publish_media(
-                        item.image_urls,
-                        item.caption,
-                        on_wait=_on_wait,
-                    )
-                    job.message = ""
-            except SessionExpiredError as exc:
-                job.state = "failed"
-                job.message = str(exc)
-                job.session_expired = True
-                return
-            except Exception as exc:
-                traceback.print_exc()
-                job.state = "failed"
-                job.message = f"{type(exc).__name__}: {exc}"
+        try:
+            with self._publish_lock:
                 try:
-                    self.repo.mark_last_error(item.code, allowed_statuses, job.message)
+                    if job.via == "graph":
+                        media_id, permalink = self.graph.publish_media(item.image_urls, item.caption)
+                    else:
+                        if not self.private.state.ready:
+                            self.private.ensure(self.settings.ig_sessionid)
+
+                        def _on_wait(sec: float) -> None:
+                            job.message = f"Menunggu jeda aman Instagrapi ({math.ceil(sec)} detik)…"
+
+                        media_id, permalink = self.private.publish_media(
+                            item.image_urls,
+                            item.caption,
+                            on_wait=_on_wait,
+                        )
+                        job.message = ""
+                except SessionExpiredError as exc:
+                    job.state = "failed"
+                    job.message = str(exc)
+                    job.session_expired = True
+                    return
+                except Exception as exc:
+                    traceback.print_exc()
+                    job.state = "failed"
+                    job.message = f"{type(exc).__name__}: {exc}"
+                    try:
+                        self.repo.mark_last_error(item.code, allowed_statuses, job.message)
+                    except Exception:
+                        pass
+                    return
+
+                job.media_id = media_id
+                job.permalink = permalink
+                try:
+                    updated = self.repo.mark_published(item.code, allowed_statuses, "api", permalink, media_id)
+                except Exception as exc:
+                    job.state = "ok"
+                    job.warning = f"Post tayang di IG, tapi update DB gagal: {exc}"
+                    return
+
+                if not updated:
+                    job.state = "failed"
+                    job.message = "Post tayang, tapi status row berubah di DB."
+                    return
+                job.state = "ok"
+        finally:
+            if on_complete is not None:
+                try:
+                    on_complete(job)
                 except Exception:
                     pass
-                return
-
-            job.media_id = media_id
-            job.permalink = permalink
-            try:
-                updated = self.repo.mark_published(item.code, allowed_statuses, "api", permalink, media_id)
-            except Exception as exc:
-                job.state = "ok"
-                job.warning = f"Post tayang di IG, tapi update DB gagal: {exc}"
-                return
-
-            if not updated:
-                job.state = "failed"
-                job.message = "Post tayang, tapi status row berubah di DB."
-                return
-            job.state = "ok"

@@ -6,9 +6,10 @@ import io
 import zipfile
 
 import requests
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
 
+from backend.config import client_ip
 from backend.domain import (
     DEFAULT_WAITING_REJECT_REASON,
     is_https_url,
@@ -17,7 +18,8 @@ from backend.domain import (
     normalize_reason,
 )
 from backend.github_dispatch import trigger_worker_dispatch
-from backend.ig_service import ServiceError
+from backend.ig_service import PublishJob, ServiceError
+from backend.rbac import UserPrincipal, require_any_permission, require_permission
 
 router = APIRouter()
 
@@ -31,7 +33,7 @@ def fetch_image_bytes(url: str) -> bytes:
     return res.content
 
 
-@router.get("/api/waiting")
+@router.get("/api/waiting", dependencies=[Depends(require_permission("waiting:read"))])
 def list_waiting(request: Request) -> JSONResponse:
     service = request.app.state.service
     if not service.repo.configured:
@@ -50,20 +52,56 @@ def list_waiting(request: Request) -> JSONResponse:
 
 
 @router.post("/api/waiting/{raw_code}/publish")
-def publish_waiting(raw_code: str, request: Request, payload: dict | None = None) -> JSONResponse:
+def publish_waiting(
+    raw_code: str,
+    request: Request,
+    payload: dict | None = None,
+    user: UserPrincipal = Depends(require_permission("waiting:publish")),
+) -> JSONResponse:
     service = request.app.state.service
+    rbac = request.app.state.rbac
+    ip = client_ip(request)
     code = normalize_code(raw_code)
     if not code:
         return JSONResponse({"ok": False, "error": "Kode fess tidak valid."}, 400)
     via = str((payload or {}).get("via") or "instagrapi").strip().lower()
+
+    def _audit_publish(job: PublishJob) -> None:
+        ok = job.state == "ok"
+        rbac.write_audit(
+            "menfess",
+            user,
+            "menfess.publish",
+            submission_code=job.code,
+            target_id=job.media_id or job.id,
+            status="success" if ok else "failed",
+            detail={
+                "source": "waiting",
+                "via": job.via,
+                "ig_media_id": job.media_id,
+                "ig_permalink": job.permalink,
+                "warning": job.warning,
+                "error": None if ok else job.message,
+            },
+            ip_address=ip,
+        )
+
     try:
-        job = service.start_publish_job(code, via=via, allowed_statuses=("waiting_manual",))
+        job = service.start_publish_job(
+            code,
+            via=via,
+            allowed_statuses=("waiting_manual",),
+            on_complete=_audit_publish,
+        )
         return JSONResponse({"ok": True, "jobId": job.id, "job": job.to_dict()})
     except ServiceError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, exc.status)
 
 
-@router.get("/api/jobs/{job_id}")
+@router.get(
+    "/api/jobs/{job_id}",
+    dependencies=[Depends(require_any_permission("waiting:read", "waiting:publish", "moderation:publish"))],
+)
 def get_job(job_id: str, request: Request) -> JSONResponse:
     job = request.app.state.service.get_job(job_id)
     if job is None:
@@ -72,7 +110,12 @@ def get_job(job_id: str, request: Request) -> JSONResponse:
 
 
 @router.post("/api/waiting/{raw_code}/complete")
-def complete_waiting(raw_code: str, request: Request, payload: dict | None = None) -> JSONResponse:
+def complete_waiting(
+    raw_code: str,
+    request: Request,
+    payload: dict | None = None,
+    user: UserPrincipal = Depends(require_permission("waiting:manage")),
+) -> JSONResponse:
     service = request.app.state.service
     code = normalize_code(raw_code)
     if not code:
@@ -90,12 +133,24 @@ def complete_waiting(raw_code: str, request: Request, payload: dict | None = Non
     updated = service.repo.mark_published(code, ("waiting_manual",), "manual", permalink, None)
     if not updated:
         return JSONResponse({"ok": False, "error": "Item sudah tidak di Waiting List."}, 409)
+    request.app.state.rbac.write_audit(
+        "waiting",
+        user,
+        "waiting.complete",
+        submission_code=code,
+        detail={"ig_permalink": permalink},
+        ip_address=client_ip(request),
+    )
     remaining = len(service.repo.list_waiting_manual())
     return JSONResponse({"ok": True, "code": code, "remaining": remaining})
 
 
 @router.post("/api/waiting/{raw_code}/requeue")
-def requeue_waiting(raw_code: str, request: Request) -> JSONResponse:
+def requeue_waiting(
+    raw_code: str,
+    request: Request,
+    user: UserPrincipal = Depends(require_permission("waiting:manage")),
+) -> JSONResponse:
     service = request.app.state.service
     code = normalize_code(raw_code)
     if not code:
@@ -107,12 +162,25 @@ def requeue_waiting(raw_code: str, request: Request) -> JSONResponse:
     if not updated:
         return JSONResponse({"ok": False, "error": "Item sudah tidak di Waiting List."}, 409)
     dispatched = trigger_worker_dispatch(service.settings.gh_pat, service.settings.gh_repo)
+    request.app.state.rbac.write_audit(
+        "waiting",
+        user,
+        "waiting.requeue",
+        submission_code=code,
+        detail={"dispatched": dispatched},
+        ip_address=client_ip(request),
+    )
     remaining = len(service.repo.list_waiting_manual())
     return JSONResponse({"ok": True, "code": code, "dispatched": dispatched, "remaining": remaining})
 
 
 @router.post("/api/waiting/{raw_code}/fail")
-def fail_waiting(raw_code: str, request: Request, payload: dict | None = None) -> JSONResponse:
+def fail_waiting(
+    raw_code: str,
+    request: Request,
+    payload: dict | None = None,
+    user: UserPrincipal = Depends(require_permission("waiting:manage")),
+) -> JSONResponse:
     service = request.app.state.service
     code = normalize_code(raw_code)
     if not code:
@@ -124,11 +192,19 @@ def fail_waiting(raw_code: str, request: Request, payload: dict | None = None) -
     updated = service.repo.reject_waiting(code, reason)
     if not updated:
         return JSONResponse({"ok": False, "error": "Item sudah tidak di Waiting List."}, 409)
+    request.app.state.rbac.write_audit(
+        "waiting",
+        user,
+        "waiting.fail",
+        submission_code=code,
+        detail={"reason": reason},
+        ip_address=client_ip(request),
+    )
     remaining = len(service.repo.list_waiting_manual())
     return JSONResponse({"ok": True, "code": code, "reason": reason, "remaining": remaining})
 
 
-@router.get("/api/waiting/{raw_code}/download")
+@router.get("/api/waiting/{raw_code}/download", dependencies=[Depends(require_permission("waiting:read"))])
 def download_waiting_assets(
     raw_code: str,
     request: Request,

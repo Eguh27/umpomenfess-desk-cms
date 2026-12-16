@@ -8,8 +8,8 @@ export async function renderModeration(root, ctx) {
   root.innerHTML = loadingState("Memuat antrean moderasi gambar…");
   const { ok, data } = await apiJson("/api/moderation");
 
-  if (!ok && data.dbError) {
-    root.innerHTML = errorBanner(data.dbError);
+  if (!ok) {
+    root.innerHTML = errorBanner(data.dbError || data.error || "Gagal memuat antrean moderasi.");
     return;
   }
 
@@ -25,7 +25,9 @@ export async function renderModeration(root, ctx) {
     return;
   }
 
-  root.innerHTML = `<div class="queue-list">${items.map(renderModCard).join("")}</div>`;
+  const canReview = ctx.can("moderation:review");
+  const canPublish = ctx.can("moderation:publish");
+  root.innerHTML = `<div class="queue-list">${items.map((item) => renderModCard(item, { canReview, canPublish })).join("")}</div>`;
 
   root.querySelectorAll("[data-mod-card]").forEach((card) => {
     const code = card.dataset.code;
@@ -138,7 +140,7 @@ function renderSources(sources) {
   `;
 }
 
-function renderModCard(item) {
+function renderModCard(item, { canReview = true, canPublish = true } = {}) {
   const safeCode = escapeHtml(item.code);
   const metaParts = [
     escapeHtml(item.template),
@@ -168,30 +170,38 @@ function renderModCard(item) {
           <pre class="caption-box is-compact" tabindex="0">${escapeHtml(item.caption)}</pre>
         </div>
 
-        <div class="wait-dock">
-          <div class="wait-dock-bar">
-            <div class="tablist wait-tabs" role="tablist" aria-label="Tindakan moderasi ${safeCode}" data-mod-tabs>
-              <button type="button" role="tab" id="mt-wrk-${safeCode}" aria-selected="true" tabindex="0" class="tab-btn" data-tab="worker">Review &amp; Worker</button>
-              <button type="button" role="tab" id="mt-dir-${safeCode}" aria-selected="false" tabindex="-1" class="tab-btn" data-tab="direct">Publish Langsung</button>
+        ${(canReview || canPublish) ? `
+          <div class="wait-dock">
+            <div class="wait-dock-bar">
+              <div class="tablist wait-tabs" role="tablist" aria-label="Tindakan moderasi ${safeCode}" data-mod-tabs>
+                ${canReview ? `<button type="button" role="tab" id="mt-wrk-${safeCode}" aria-selected="true" tabindex="0" class="tab-btn" data-tab="worker">Review &amp; Worker</button>` : ""}
+                ${canPublish ? `<button type="button" role="tab" id="mt-dir-${safeCode}" aria-selected="${canReview ? "false" : "true"}" tabindex="${canReview ? "-1" : "0"}" class="tab-btn" data-tab="direct">Publish Langsung</button>` : ""}
+              </div>
+              ${canReview ? `
+                <div class="wait-secondary">
+                  <button type="button" class="btn-ghost is-danger" data-decline>${icon("x")}Tolak…</button>
+                </div>
+              ` : ""}
             </div>
-            <div class="wait-secondary">
-              <button type="button" class="btn-ghost is-danger" data-decline>${icon("x")}Tolak…</button>
-            </div>
-          </div>
 
-          <div id="mp-wrk-${safeCode}" role="tabpanel" aria-labelledby="mt-wrk-${safeCode}" class="wait-panel" data-mod-panel="worker" tabindex="0">
-            <div class="action-row">
-              <button type="button" class="btn btn-primary" data-accept>${icon("check")}Terima ke antrean worker</button>
-            </div>
-          </div>
+            ${canReview ? `
+              <div id="mp-wrk-${safeCode}" role="tabpanel" aria-labelledby="mt-wrk-${safeCode}" class="wait-panel" data-mod-panel="worker" tabindex="0">
+                <div class="action-row">
+                  <button type="button" class="btn btn-primary" data-accept>${icon("check")}Terima ke antrean worker</button>
+                </div>
+              </div>
+            ` : ""}
 
-          <div id="mp-dir-${safeCode}" role="tabpanel" aria-labelledby="mt-dir-${safeCode}" class="wait-panel" data-mod-panel="direct" hidden>
-            <div class="action-row">
-              <button type="button" class="btn" data-direct-publish="instagrapi" ${item.imageUrls.length ? "" : "disabled"}>${icon("zap")}Publish via Instagrapi</button>
-              <button type="button" class="btn btn-accent" data-direct-publish="graph" ${item.imageUrls.length ? "" : "disabled"}>${icon("zap")}Publish via Graph API</button>
-            </div>
+            ${canPublish ? `
+              <div id="mp-dir-${safeCode}" role="tabpanel" aria-labelledby="mt-dir-${safeCode}" class="wait-panel" data-mod-panel="direct" ${canReview ? "hidden" : 'tabindex="0"'}>
+                <div class="action-row">
+                  <button type="button" class="btn" data-direct-publish="instagrapi" ${item.imageUrls.length ? "" : "disabled"}>${icon("zap")}Publish via Instagrapi</button>
+                  <button type="button" class="btn btn-accent" data-direct-publish="graph" ${item.imageUrls.length ? "" : "disabled"}>${icon("zap")}Publish via Graph API</button>
+                </div>
+              </div>
+            ` : ""}
           </div>
-        </div>
+        ` : ""}
       </div>
     </article>
   `;
