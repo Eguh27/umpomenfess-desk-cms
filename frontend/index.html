@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>umpomenfess-desk-cms — Panel Operasional &amp; Konten IG</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M8 4h24a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H20l-8 8v-8H8a6 6 0 0 1-6-6V10a6 6 0 0 1 6-6z' fill='%23C84528'/%3E%3Cpath d='M20 9l2.2 7 7 2.2-7 2.2-2.2 7-2.2-7-7-2.2 7-2.2z' fill='%23FFFDF9'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles/tokens.css" />
+  <link rel="stylesheet" href="/static/styles/base.css" />
+  <link rel="stylesheet" href="/static/styles/layout.css" />
+  <link rel="stylesheet" href="/static/styles/components.css" />
+  <link rel="stylesheet" href="/static/styles/surfaces.css" />
+  <link rel="stylesheet" href="/static/styles/cards.css" />
+  <link rel="stylesheet" href="/static/styles/overlays.css" />
+</head>
+<body>
+  <a href="#main" class="skip-link">Lewati ke konten</a>
+
+  <section id="loginGate" class="login-gate" aria-labelledby="loginTitle" hidden>
+    <div class="login-card">
+      <div class="login-brand">
+        <svg class="brand-mark" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M8 4h24a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H20l-8 8v-8H8a6 6 0 0 1-6-6V10a6 6 0 0 1 6-6z" fill="#C84528"/>
+          <path d="M20 9l2.2 7 7 2.2-7 2.2-2.2 7-2.2-7-7-2.2 7-2.2z" fill="#FFFDF9"/>
+        </svg>
+        <div>
+          <div class="brand-title">umpomenfess</div>
+          <div class="brand-sub">Desk CMS</div>
+        </div>
+      </div>
+
+      <div class="stack-xs">
+        <h1 id="loginTitle" class="login-title">Masuk Admin Desk</h1>
+        <p class="login-desc">Panel operasional moderasi gambar, waiting list, dan konten Instagram @umpomenfess.</p>
+      </div>
+
+      <form id="loginForm" class="stack" method="post" action="/api/auth/login">
+        <div class="field">
+          <label class="field-label" for="loginUsername">Username</label>
+          <input id="loginUsername" name="username" class="input" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required />
+        </div>
+        <div class="field">
+          <label class="field-label" for="loginPassword">Password</label>
+          <div class="password-wrap">
+            <input id="loginPassword" name="password" class="input" type="password" autocomplete="current-password" enterkeyhint="done" required />
+            <button type="button" class="password-toggle" id="btnTogglePassword" aria-pressed="false" aria-label="Tampilkan password"><span data-icon="eye"></span></button>
+          </div>
+        </div>
+        <div id="loginError" class="banner is-error" role="alert" hidden></div>
+        <button type="submit" class="btn btn-primary login-submit" id="loginSubmitBtn">Masuk ke Desk CMS</button>
+      </form>
+    </div>
+  </section>
+
+  <div class="desk-shell" id="deskShell" hidden>
+    <aside class="desk-sidebar">
+      <div class="brand">
+        <svg class="brand-mark" width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M8 4h24a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H20l-8 8v-8H8a6 6 0 0 1-6-6V10a6 6 0 0 1 6-6z" fill="#C84528"/>
+          <path d="M20 9l2.2 7 7 2.2-7 2.2-2.2 7-2.2-7-7-2.2 7-2.2z" fill="#FFFDF9"/>
+        </svg>
+        <div>
+          <div class="brand-title">umpomenfess</div>
+          <div class="brand-sub">Desk CMS</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Menu utama">
+        <button type="button" class="nav-item" data-nav="overview" aria-current="page">
+          <span data-icon="dashboard"></span>
+          <span class="nav-text">Ringkasan</span>
+          <span class="nav-badge" id="navOverviewBadge">—</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="moderation">
+          <span data-icon="shield"></span>
+          <span class="nav-text">Moderasi Gambar</span>
+          <span class="nav-badge" id="navModBadge">0</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="waiting">
+          <span data-icon="clock"></span>
+          <span class="nav-text">Waiting List</span>
+          <span class="nav-badge" id="navWaitBadge">0</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="content">
+          <span data-icon="instagram"></span>
+          <span class="nav-text">Konten IG</span>
+        </button>
+        <button type="button" class="nav-item" data-nav="settings">
+          <span data-icon="sliders"></span>
+          <span class="nav-text">Pengaturan &amp; Sesi</span>
+        </button>
+      </nav>
+    </aside>
+
+    <main id="main" class="desk-main" tabindex="-1">
+      <header class="topbar">
+        <div class="status-bar" aria-label="Status layanan">
+          <ul class="status-list">
+            <li class="status-item" id="pillDb">
+              <span class="status-key">DB</span>
+              <span class="status-val">—</span>
+            </li>
+            <li class="status-item" id="pillGraph">
+              <span class="status-key">Graph API</span>
+              <span class="status-val">—</span>
+            </li>
+            <li class="status-item" id="pillPrivate">
+              <span class="status-key">Instagrapi</span>
+              <span class="status-val">—</span>
+            </li>
+          </ul>
+          <div class="status-actions">
+            <button type="button" class="btn-ghost" id="btnRefreshAll"><span data-icon="refresh"></span><span>Segarkan</span></button>
+            <button type="button" class="btn-ghost" id="btnLogoutCms" aria-label="Keluar dari Desk CMS"><span data-icon="logOut"></span><span>Keluar</span></button>
+          </div>
+        </div>
+        <div class="page-head">
+          <div class="kicker" id="viewKicker">umpomenfess-desk-cms</div>
+          <h1 class="page-title" id="viewTitle">Ringkasan Operasional</h1>
+          <p class="page-desc" id="viewDesc">Memuat status antrean, kuota Instagram, dan kontrol konten.</p>
+        </div>
+      </header>
+
+      <div id="viewRoot" class="view-root"></div>
+    </main>
+  </div>
+
+  <dialog id="lightboxDialog" class="desk-dialog desk-dialog--wide" closedby="any" aria-labelledby="lightboxTitle">
+    <div class="dialog-head">
+      <h1 id="lightboxTitle" class="dialog-title">Preview Slide</h1>
+      <div class="action-row">
+        <a id="lightboxOpenFull" class="btn btn-sm" href="#" target="_blank" rel="noopener noreferrer"><span data-icon="external"></span>Buka Penuh</a>
+        <form method="dialog">
+          <button type="submit" value="close" class="btn btn-sm" autofocus><span data-icon="x"></span>Tutup</button>
+        </form>
+      </div>
+    </div>
+    <div class="lightbox-stage">
+      <img id="lightboxImg" src="" alt="" />
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-sm" id="lightboxPrev"><span data-icon="chevronLeft"></span>Sebelumnya</button>
+      <button type="button" class="btn btn-sm" id="lightboxNext">Berikutnya<span data-icon="chevronRight"></span></button>
+    </div>
+  </dialog>
+
+  <dialog id="declineDialog" class="desk-dialog" closedby="closerequest" aria-labelledby="declineTitle" aria-describedby="declineDesc">
+    <h1 id="declineTitle" class="dialog-title">Tolak Kiriman</h1>
+    <p id="declineDesc" class="dialog-desc"></p>
+    <div class="field">
+      <span class="field-label">Alasan cepat</span>
+      <div class="action-row" id="declinePresets"></div>
+    </div>
+    <div class="field">
+      <label class="field-label" for="declineReasonInput">Alasan penolakan</label>
+      <textarea id="declineReasonInput" class="textarea" maxlength="500" placeholder="Tulis alasan singkat yang sopan…"></textarea>
+    </div>
+    <div id="declineError" class="banner is-error" hidden></div>
+    <div class="dialog-foot">
+      <form method="dialog">
+        <button type="submit" value="cancel" class="btn" autofocus>Batal</button>
+      </form>
+      <button type="button" class="btn btn-danger" id="declineConfirmBtn">Ya, Tolak &amp; Tandai Failed</button>
+    </div>
+  </dialog>
+
+  <dialog id="inspectorDialog" class="desk-dialog desk-dialog--wide" closedby="any" aria-labelledby="inspectorTitle">
+    <div class="dialog-head">
+      <h1 id="inspectorTitle" class="dialog-title">Detail Konten IG</h1>
+      <form method="dialog">
+        <button type="submit" value="close" class="btn btn-sm" autofocus><span data-icon="x"></span>Tutup</button>
+      </form>
+    </div>
+    <div id="inspectorBody"></div>
+  </dialog>
+
+  <dialog id="takedownDialog" class="desk-dialog" closedby="closerequest" aria-labelledby="takedownTitle" aria-describedby="takedownDesc">
+    <h1 id="takedownTitle" class="dialog-title">Hapus Konten Instagram</h1>
+    <p id="takedownDesc" class="dialog-desc"></p>
+    <div class="field">
+      <label class="field-label" for="takedownMethod">Metode hapus</label>
+      <select id="takedownMethod" class="select">
+        <option value="auto">Otomatis (Graph API → fallback Instagrapi)</option>
+        <option value="instagrapi">Instagrapi Private API saja</option>
+        <option value="graph">Instagram Graph API saja</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="field-label" for="takedownReason">Alasan takedown (tampil di /cek)</label>
+      <input id="takedownReason" class="input" type="text" maxlength="500" value="dihapus admin dari Instagram" />
+    </div>
+    <label class="check-row">
+      <input type="checkbox" id="takedownSyncDb" checked />
+      Sinkronkan ke database (status → failed &amp; hapus dari papan publik)
+    </label>
+    <div id="takedownError" class="banner is-error" hidden></div>
+    <div class="dialog-foot">
+      <form method="dialog">
+        <button type="submit" value="cancel" class="btn" autofocus>Batal</button>
+      </form>
+      <button type="button" class="btn btn-danger" id="takedownConfirmBtn"><span data-icon="trash"></span>Hapus Permanen dari IG</button>
+    </div>
+  </dialog>
+
+  <div id="srAnnounce" aria-live="polite" aria-atomic="true" class="sr-only"></div>
+  <div id="toastRegion" class="toast-region" role="region" aria-label="Notifikasi"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

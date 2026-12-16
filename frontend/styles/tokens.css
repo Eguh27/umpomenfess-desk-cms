@@ -1,0 +1,75 @@
+/* Palet diturunkan dari umpomenfess/src/styles/global.css ("Hack the North")
+   supaya desk tetap satu keluarga dengan situs utama. */
+:root {
+  color-scheme: light;
+  accent-color: var(--teal);
+
+  --font-display: "Fredoka", ui-rounded, system-ui, sans-serif;
+  --font-text: "Nunito", system-ui, -apple-system, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, monospace;
+
+  --step--2: 0.75rem;
+  --step--1: 0.833rem;
+  --step-0: 1rem;
+  --step-1: 1.2rem;
+  --step-2: 1.44rem;
+  --step-3: 1.728rem;
+  --step-4: 2.074rem;
+
+  --space-3xs: 0.25rem;
+  --space-2xs: 0.5rem;
+  --space-xs: 0.75rem;
+  --space-s: 1rem;
+  --space-m: 1.5rem;
+  --space-l: 2rem;
+  --space-xl: 3rem;
+  --space-2xl: 4rem;
+
+  /* Root palette */
+  --cream: #F7ECD7;
+  --paper: #FFFDF6;
+  --sky-soft: #BFE8EA;
+  --sky: #DCF3F3;
+  --teal: #2E948F;
+  --teal-dark: #1F6E6A;
+  --ink: #173F3A;
+  --ink-hover: #1F524B;
+
+  /* Semantic roles — teks diverifikasi WCAG AA terhadap --surface dan --base */
+  --base: var(--cream);
+  --surface: var(--paper);
+  --surface-muted: #F3E4C8;
+  --ink-2: #4A6B64;
+  --ink-3: #526B66;
+  --line: rgba(23, 63, 58, 0.13);
+  --line-strong: rgba(23, 63, 58, 0.26);
+  --on-dark: #FFFDF6;
+  --on-dark-2: rgba(255, 253, 246, 0.7);
+
+  --accent: #C84528;
+  --accent-dark: #A8361C;
+  --accent-soft: #FCEAE3;
+  --ok: #2F6E42;
+  --ok-soft: #E4F1E6;
+  --warn: #8A4F0C;
+  --warn-soft: #FBEBD2;
+  --danger: #B22A1B;
+  --danger-hover: #8F1F13;
+  --danger-soft: #FCE6E2;
+
+  --radius-s: 8px;
+  --radius: 12px;
+  --radius-l: 20px;
+  --radius-pill: 999px;
+  --border: 1px solid var(--line);
+  --shadow-card: 0 1px 2px rgba(23, 63, 58, 0.05), 0 8px 24px -14px rgba(23, 63, 58, 0.22);
+  --shadow-raise: 0 14px 34px rgba(23, 63, 58, 0.14);
+  --shadow-modal: 0 24px 64px rgba(23, 63, 58, 0.3);
+
+  --z-skip: 40;
+  --z-toast: 50;
+
+  --dur-fast: 140ms;
+  --dur: 220ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}

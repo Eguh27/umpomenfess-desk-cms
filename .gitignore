@@ -1,0 +1,20 @@
+# env & secrets — jangan pernah commit
+.env
+.env.*
+!.env.example
+session.json
+*.session
+
+# dokumentasi / catatan lokal markdown — jangan ikut ter-push
+*.md
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
