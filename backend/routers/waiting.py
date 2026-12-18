@@ -40,12 +40,18 @@ def list_waiting(request: Request) -> JSONResponse:
         return JSONResponse({"items": [], "dbError": "DATABASE_URL belum diisi di .env."}, 503)
     try:
         items = [it.to_public() for it in service.repo.list_waiting_manual()]
+        quota_blocked_until = (
+            service.repo.get_quota_blocked_until()
+            if hasattr(service.repo, "get_quota_blocked_until")
+            else None
+        )
         return JSONResponse({
             "items": items,
             "count": len(items),
             "jobs": service.active_jobs_by_code(),
             "publishBusy": service.publish_busy(),
             "instagrapiRule": service.private.publish_rule(),
+            "quotaBlockedUntil": quota_blocked_until,
         })
     except Exception as exc:
         return JSONResponse({"items": [], "dbError": f"Gagal memuat waiting list: {exc}"}, 503)

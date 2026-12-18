@@ -14,6 +14,7 @@ from backend.domain import (
     extract_pinterest_sources,
     has_pinterest_image_slide,
     normalize_permalink,
+    resolve_slide_count,
 )
 
 _COLUMNS = (
@@ -108,8 +109,7 @@ def _row_to_item(row: tuple[Any, ...]) -> MenfessItem:
     ) = row
     cfg = as_config_dict(custom_config)
     urls = extract_image_urls(image_url, cfg)
-    raw_slides = cfg.get("slide_count")
-    slide_count = raw_slides if isinstance(raw_slides, int) and raw_slides > 0 else max(1, len(urls))
+    slide_count = resolve_slide_count(cfg, image_url)
     decors = cfg.get("decors")
     return MenfessItem(
         code=str(code or ""),
@@ -147,6 +147,12 @@ class MenfessRepo:
     def ping(self) -> bool:
         return self._db.ping()
 
+    def get_quota_blocked_until(self) -> str | None:
+        state_rows = self._db.query(
+            "SELECT quota_blocked_until FROM worker_state WHERE id = 'default' LIMIT 1"
+        )
+        return _iso(state_rows[0][0]) if state_rows else None
+
     def get_overview(self) -> dict[str, Any]:
         counts_rows = self._db.query(
             "SELECT status, count(*)::int FROM menfess GROUP BY status"
@@ -175,10 +181,7 @@ class MenfessRepo:
         )
         pub_24h, pub_1h = quota_rows[0] if quota_rows else (0, 0)
 
-        state_rows = self._db.query(
-            "SELECT quota_blocked_until FROM worker_state WHERE id = 'default' LIMIT 1"
-        )
-        blocked_until = _iso(state_rows[0][0]) if state_rows else None
+        blocked_until = self.get_quota_blocked_until()
         return {
             "counts": counts,
             "published24hApi": int(pub_24h or 0),
@@ -322,7 +325,7 @@ class MenfessRepo:
         rows = self._db.query(
             """
             UPDATE menfess
-               SET status = 'queued',
+               SET status = 'rendered',
                    queued_at = now(),
                    last_error = NULL,
                    published_via = NULL,

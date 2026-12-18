@@ -18,6 +18,7 @@ from backend.repo_menfess import MenfessItem
 class FakeRepo:
     def __init__(self) -> None:
         self.configured = True
+        self.quota_blocked_until: str | None = None
         self.items: dict[str, MenfessItem] = {
             "AB2D-CD34": MenfessItem(
                 code="AB2D-CD34",
@@ -52,6 +53,9 @@ class FakeRepo:
     def ping(self) -> bool:
         return True
 
+    def get_quota_blocked_until(self) -> str | None:
+        return self.quota_blocked_until
+
     def get_overview(self) -> dict[str, Any]:
         counts = {
             "queued": 0,
@@ -65,7 +69,7 @@ class FakeRepo:
         }
         for item in self.items.values():
             counts[item.status] = counts.get(item.status, 0) + 1
-        return {"counts": counts, "published24hApi": 4, "published1hApi": 1, "quotaBlockedUntil": None}
+        return {"counts": counts, "published24hApi": 4, "published1hApi": 1, "quotaBlockedUntil": self.quota_blocked_until}
 
     def fetch_by_code(self, code: str) -> MenfessItem | None:
         return self.items.get(code)
@@ -119,8 +123,9 @@ class FakeRepo:
         it = self.items.get(code)
         if not it or it.status != "waiting_manual":
             return False
-        it.status = "queued"
+        it.status = "rendered"
         it.last_error = None
+        it.published_via = None
         return True
 
     def find_by_media_refs(self, media_ids, permalinks) -> dict[str, dict[str, Any]]:
@@ -266,6 +271,9 @@ class FakePrivate:
     def delete_media(self, media_id: str) -> bool:
         self.deleted.append(media_id)
         return True
+
+    def publish_media(self, image_urls: list[str], caption: str, *, on_wait=None) -> tuple[str, str]:
+        return "PRIV_PUB_1", "https://www.instagram.com/p/PRIV1/"
 
     def logout(self) -> None:
         self.state = AuthState()
@@ -432,3 +440,101 @@ def test_ig_media_reels_mode_and_cache_invalidation():
     body3 = res3.json()
     assert body3["source"] == "graph"
     assert body3["items"][0]["id"] == "REEL_GRAPH_1"
+
+
+def test_carousel_instagrapi_blocked_and_single_marks_published_via_manual():
+    import time
+
+    client, repo, *_ = _make_client()
+    repo.items["CR23-SL45"] = MenfessItem(
+        code="CR23-SL45",
+        content="Carousel waiting",
+        image_urls=["https://cdn/1.jpg", "https://cdn/2.jpg"],
+        created_at="2026-12-16T02:30:00+00:00",
+        status="waiting_manual",
+        slide_count=2,
+        last_error="kuota IG penuh (overflow)",
+    )
+    repo.items["MC23-PN45"] = MenfessItem(
+        code="MC23-PN45",
+        content="Carousel moderation",
+        image_urls=["https://cdn/1.jpg", "https://cdn/2.jpg"],
+        created_at="2026-12-16T02:35:00+00:00",
+        status="pending_image_review",
+        slide_count=2,
+        pinterest_sources=[{"url": "https://pin.it/1", "imageUrl": "https://i.pinimg.com/736x/a/b.jpg", "label": "Pin"}],
+    )
+
+    # Instagrapi blocked for carousel (waiting & moderation)
+    blk_wait = client.post(
+        "/api/waiting/CR23-SL45/publish",
+        json={"via": "instagrapi"},
+        headers={"Origin": "http://127.0.0.1:8789"},
+    )
+    assert blk_wait.status_code == 409
+    assert "Carousel" in blk_wait.json()["error"]
+
+    blk_mod = client.post(
+        "/api/moderation/MC23-PN45/publish",
+        json={"via": "instagrapi"},
+        headers={"Origin": "http://127.0.0.1:8789"},
+    )
+    assert blk_mod.status_code == 409
+
+    # Single post via Instagrapi succeeds and marks published_via = 'manual'
+    ok_single = client.post(
+        "/api/waiting/EF3G-HJ45/publish",
+        json={"via": "instagrapi"},
+        headers={"Origin": "http://127.0.0.1:8789"},
+    )
+    assert ok_single.status_code == 200
+    job_id = ok_single.json()["jobId"]
+    for _ in range(40):
+        st = client.get(f"/api/jobs/{job_id}").json()
+        if st["state"] != "running":
+            break
+        time.sleep(0.05)
+    assert st["state"] == "ok"
+    assert repo.items["EF3G-HJ45"].status == "published"
+    assert repo.items["EF3G-HJ45"].published_via == "manual"
+
+
+def test_requeue_sets_rendered_and_waiting_exposes_quota_blocked_until():
+    client, repo, *_ = _make_client()
+    repo.quota_blocked_until = "2026-12-18T12:00:00+00:00"
+    repo.items["YZ23-AB45"] = MenfessItem(
+        code="YZ23-AB45",
+        content="Single zona kuning",
+        image_urls=["https://cdn/single.jpg"],
+        created_at="2026-12-16T02:40:00+00:00",
+        status="waiting_manual",
+        slide_count=1,
+        last_error="Sisa kuota API resmi dicadangkan untuk carousel; dialihkan ke antrean manual admin.",
+    )
+    repo.items["CR88-KL99"] = MenfessItem(
+        code="CR88-KL99",
+        content="Carousel requeue",
+        image_urls=["https://cdn/1.jpg", "https://cdn/2.jpg"],
+        created_at="2026-12-16T02:45:00+00:00",
+        status="waiting_manual",
+        slide_count=2,
+        last_error="kuota IG penuh (overflow)",
+    )
+
+    res = client.get("/api/waiting")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["quotaBlockedUntil"] == "2026-12-18T12:00:00+00:00"
+    by_code = {it["code"]: it for it in body["items"]}
+    assert by_code["YZ23-AB45"]["isCarousel"] is False
+    assert by_code["YZ23-AB45"]["cause"]["tone"] == "reserve"
+    assert by_code["CR88-KL99"]["isCarousel"] is True
+    assert by_code["CR88-KL99"]["slideCount"] == 2
+    assert by_code["CR88-KL99"]["cause"]["tone"] == "quota"
+
+    # Requeue moves carousel directly to rendered without touching image_urls
+    rq = client.post("/api/waiting/CR88-KL99/requeue", headers={"Origin": "http://127.0.0.1:8789"})
+    assert rq.status_code == 200
+    assert repo.items["CR88-KL99"].status == "rendered"
+    assert repo.items["CR88-KL99"].image_urls == ["https://cdn/1.jpg", "https://cdn/2.jpg"]
+    assert repo.items["CR88-KL99"].slide_count == 2

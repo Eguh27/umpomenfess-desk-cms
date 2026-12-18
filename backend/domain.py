@@ -145,12 +145,40 @@ def extract_image_urls(image_url: Any, custom_config: Any) -> list[str]:
     return []
 
 
+def resolve_slide_count(custom_config: Any, image_url: Any = None) -> int:
+    """Deteksi jumlah slide defensif selaras dengan umpomenfess-workers.
+
+    Prioritas:
+    1. Panjang array `custom_config.image_urls` (> 0).
+    2. Fallback `custom_config.slide_count` (int > 0 atau string numerik bulat > 0).
+    3. Default 1 (single post).
+    """
+    cfg = as_config_dict(custom_config)
+    raw_urls = cfg.get("image_urls")
+    if isinstance(raw_urls, Sequence) and not isinstance(raw_urls, (str, bytes)):
+        valid_urls = [u for u in raw_urls if isinstance(u, str) and u.strip()]
+        if valid_urls:
+            return len(valid_urls)
+
+    raw_count = cfg.get("slide_count")
+    if isinstance(raw_count, int) and not isinstance(raw_count, bool) and raw_count > 0:
+        return raw_count
+    if isinstance(raw_count, str) and re.fullmatch(r"\d+", raw_count.strip()):
+        parsed = int(raw_count.strip())
+        if parsed > 0:
+            return parsed
+
+    return 1
+
+
 def classify_waiting_cause(last_error: str | None, attempts: int) -> dict[str, str]:
     err = (last_error or "").lower()
-    if "kuota" in err or "quota" in err:
-        return {"label": "Limit Kuota IG", "tone": "quota"}
+    if "dicadangkan untuk carousel" in err:
+        return {"label": "Cadangan Carousel (Zona Kuning)", "tone": "reserve"}
+    if "overflow" in err or "kuota" in err or "quota" in err:
+        return {"label": "Kuota API Penuh (Zona Merah)", "tone": "quota"}
     if "ttl" in err:
-        return {"label": "Melewati TTL", "tone": "ttl"}
+        return {"label": "Melewati TTL Antrean", "tone": "ttl"}
     if attempts >= 3:
-        return {"label": "Gagal Publish 3×", "tone": "attempt"}
+        return {"label": "Gagal Publish (3×)", "tone": "attempt"}
     return {"label": "Perlu Tinjauan Manual", "tone": "manual"}
