@@ -79,6 +79,13 @@ export async function renderModeration(root, ctx) {
     card.querySelectorAll("[data-direct-publish]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const via = btn.dataset.directPublish;
+        if (via === "instagrapi" && item.isCarousel) {
+          showToast(
+            "Carousel tidak diizinkan via Instagrapi. Gunakan Terima ke antrean worker (API Resmi) atau Publish via Graph API.",
+            { error: true }
+          );
+          return;
+        }
         const confirmed = await openConfirmDialog({
           title: `Publish Langsung ${code}?`,
           description: `Kiriman akan disetujui dan langsung diterbitkan ke Instagram via ${via}.`,
@@ -142,9 +149,12 @@ function renderSources(sources) {
 
 function renderModCard(item, { canReview = true, canPublish = true } = {}) {
   const safeCode = escapeHtml(item.code);
+  const isCarousel = Boolean(item.isCarousel);
+  const slideCount = item.slideCount || (item.imageUrls?.length || 1);
+  const instagrapiDisabled = isCarousel || !item.imageUrls.length;
   const metaParts = [
     escapeHtml(item.template),
-    `${item.slideCount} slide`,
+    `${slideCount} slide`,
     item.from ? `Dari ${escapeHtml(item.from)}` : "",
     item.to ? `Untuk ${escapeHtml(item.to)}` : "",
   ].filter(Boolean);
@@ -156,6 +166,9 @@ function renderModCard(item, { canReview = true, canPublish = true } = {}) {
       <div class="wait-body">
         <div class="wait-head">
           <code class="code-tag">${safeCode}</code>
+          <span class="badge-chip ${isCarousel ? "is-warn" : "is-ok"}">
+            ${isCarousel ? `Carousel (${slideCount} slide)` : "Single"}
+          </span>
           <span class="meta-text">${metaParts.join(" · ")}</span>
           <span class="meta-text">Masuk ${escapeHtml(formatWib(item.queuedAt || item.createdAt))}</span>
         </div>
@@ -194,9 +207,18 @@ function renderModCard(item, { canReview = true, canPublish = true } = {}) {
 
             ${canPublish ? `
               <div id="mp-dir-${safeCode}" role="tabpanel" aria-labelledby="mt-dir-${safeCode}" class="wait-panel" data-mod-panel="direct" ${canReview ? "hidden" : 'tabindex="0"'}>
-                <div class="action-row">
-                  <button type="button" class="btn" data-direct-publish="instagrapi" ${item.imageUrls.length ? "" : "disabled"}>${icon("zap")}Publish via Instagrapi</button>
-                  <button type="button" class="btn btn-accent" data-direct-publish="graph" ${item.imageUrls.length ? "" : "disabled"}>${icon("zap")}Publish via Graph API</button>
+                <div class="stack-xs">
+                  <div class="action-row">
+                    <button
+                      type="button"
+                      class="btn"
+                      data-direct-publish="instagrapi"
+                      ${instagrapiDisabled ? "disabled" : ""}
+                      ${isCarousel ? 'title="Carousel dinonaktifkan via Instagrapi demi keamanan sesi. Gunakan Terima ke antrean worker atau Graph API."' : ""}
+                    >${icon("zap")}Publish via Instagrapi</button>
+                    <button type="button" class="btn btn-accent" data-direct-publish="graph" ${item.imageUrls.length ? "" : "disabled"}>${icon("zap")}Publish via Graph API</button>
+                  </div>
+                  ${isCarousel ? `<span class="meta-text">Carousel dinonaktifkan via Instagrapi untuk menghindari logout/checkpoint. Gunakan <b>Terima ke antrean worker</b> (diprioritaskan API Resmi) atau <b>Publish via Graph API</b>.</span>` : ""}
                 </div>
               </div>
             ` : ""}
