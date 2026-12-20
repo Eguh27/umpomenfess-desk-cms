@@ -437,6 +437,12 @@ class IgService:
             raise ServiceError(409, f"Status item saat ini '{item.status}', tidak bisa dipublish dari jalur ini.")
         if not item.image_urls:
             raise ServiceError(400, "Item belum memiliki gambar hasil render.")
+        if via == "instagrapi" and item.is_carousel:
+            raise ServiceError(
+                409,
+                "Carousel berisiko memicu logout sesi & checkpoint bila dipublish lewat Instagrapi. "
+                "Gunakan Requeue ke API Resmi saat kuota pulih, atau Upload Manual (HP/Web).",
+            )
         if via == "graph" and not self.graph.configured:
             raise ServiceError(503, "Graph API (IG_USER_ID / IG_ACCESS_TOKEN) belum dikonfigurasi.")
 
@@ -493,7 +499,7 @@ class IgService:
                 job.media_id = media_id
                 job.permalink = permalink
                 try:
-                    updated = self.repo.mark_published(item.code, allowed_statuses, "api", permalink, media_id)
+                    updated = self.repo.mark_published(item.code, allowed_statuses, "manual", permalink, media_id)
                 except Exception as exc:
                     job.state = "ok"
                     job.warning = f"Post tayang di IG, tapi update DB gagal: {exc}"

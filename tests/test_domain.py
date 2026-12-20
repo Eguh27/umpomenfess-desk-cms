@@ -12,6 +12,7 @@ from backend.domain import (
     normalize_code,
     normalize_permalink,
     normalize_reason,
+    resolve_slide_count,
 )
 
 
@@ -56,8 +57,32 @@ def test_extract_urls_and_permalinks():
     assert normalize_permalink("https://instagram.com/p/ABC123") == "https://www.instagram.com/p/ABC123/"
 
 
+def test_resolve_slide_count_defensive():
+    # Priority 1: custom_config.image_urls wins over stale slide_count
+    assert resolve_slide_count({
+        "image_urls": ["https://cdn/1.jpg", "https://cdn/2.jpg"],
+        "slide_count": 1,
+    }) == 2
+    # Priority 2: integer or numeric string slide_count when image_urls absent/empty
+    assert resolve_slide_count({"slide_count": 3}) == 3
+    assert resolve_slide_count({"slide_count": "4"}) == 4
+    # Guard against bool / invalid / zero / empty
+    assert resolve_slide_count({"slide_count": True}) == 1
+    assert resolve_slide_count({"slide_count": 0}) == 1
+    assert resolve_slide_count({"slide_count": "abc"}) == 1
+    assert resolve_slide_count({}) == 1
+    assert resolve_slide_count(None) == 1
+
+
 def test_waiting_causes_and_loopback():
-    assert classify_waiting_cause("kuota IG penuh", 0)["tone"] == "quota"
+    yellow = classify_waiting_cause(
+        "Sisa kuota API resmi dicadangkan untuk carousel; dialihkan ke antrean manual admin.",
+        0,
+    )
+    assert yellow["tone"] == "reserve"
+    assert "Cadangan Carousel" in yellow["label"]
+
+    assert classify_waiting_cause("kuota IG penuh (overflow)", 0)["tone"] == "quota"
     assert classify_waiting_cause("melewati TTL", 0)["tone"] == "ttl"
     assert classify_waiting_cause("error lain", 3)["tone"] == "attempt"
     assert classify_waiting_cause(None, 0)["tone"] == "manual"

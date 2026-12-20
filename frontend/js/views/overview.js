@@ -95,7 +95,11 @@ export async function renderOverview(root, ctx) {
         <div class="meter-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Pemakaian kuota publish 24 jam">
           <div class="meter-fill ${meterClass}" style="transform:scaleX(${ratio.toFixed(4)})"></div>
         </div>
-        ${quotaDb.quotaBlockedUntil ? `<span class="meta-text">Slot kuota worker diblokir hingga ${escapeHtml(formatWib(quotaDb.quotaBlockedUntil))}</span>` : ""}
+        ${quotaDb.quotaBlockedUntil
+          ? `<span class="meta-text">Slot kuota worker diblokir hingga ${escapeHtml(formatWib(quotaDb.quotaBlockedUntil))}</span>`
+          : (waitingManual > 0
+            ? `<span class="meta-text">Kuota API resmi masih tersedia (mode normal / cadangan carousel); item di Waiting List siap diproses.</span>`
+            : "")}
       </div>
     </section>
 
