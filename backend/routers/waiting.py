@@ -50,11 +50,94 @@ def list_waiting(request: Request) -> JSONResponse:
             "count": len(items),
             "jobs": service.active_jobs_by_code(),
             "publishBusy": service.publish_busy(),
+            "activePublish": service.active_publish(),
             "instagrapiRule": service.private.publish_rule(),
+            "instagrapiQueue": request.app.state.ig_queue.snapshot(),
             "quotaBlockedUntil": quota_blocked_until,
         })
     except Exception as exc:
         return JSONResponse({"items": [], "dbError": f"Gagal memuat waiting list: {exc}"}, 503)
+
+
+@router.get("/api/waiting/queue", dependencies=[Depends(require_permission("waiting:read"))])
+def get_instagrapi_queue(request: Request) -> JSONResponse:
+    service = request.app.state.service
+    ig_queue = request.app.state.ig_queue
+    return JSONResponse({
+        "ok": True,
+        "queue": ig_queue.snapshot(),
+        "publishBusy": service.publish_busy(),
+        "activePublish": service.active_publish(),
+        "instagrapiRule": service.private.publish_rule(),
+    })
+
+
+@router.post("/api/waiting/{raw_code}/queue")
+def enqueue_instagrapi_waiting(
+    raw_code: str,
+    request: Request,
+    user: UserPrincipal = Depends(require_permission("waiting:publish")),
+) -> JSONResponse:
+    code = normalize_code(raw_code)
+    if not code:
+        return JSONResponse({"ok": False, "error": "Kode fess tidak valid."}, 400)
+    try:
+        snapshot = request.app.state.ig_queue.enqueue(code, user=user, ip_address=client_ip(request))
+        return JSONResponse({"ok": True, "code": code, "queue": snapshot})
+    except ServiceError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, exc.status)
+
+
+@router.delete("/api/waiting/queue/{raw_code}")
+def remove_instagrapi_waiting(
+    raw_code: str,
+    request: Request,
+    _user: UserPrincipal = Depends(require_permission("waiting:publish")),
+) -> JSONResponse:
+    code = normalize_code(raw_code)
+    if not code:
+        return JSONResponse({"ok": False, "error": "Kode fess tidak valid."}, 400)
+    try:
+        snapshot = request.app.state.ig_queue.remove(code)
+        return JSONResponse({"ok": True, "code": code, "queue": snapshot})
+    except ServiceError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, exc.status)
+
+
+@router.post("/api/waiting/queue/pause")
+def pause_instagrapi_queue(
+    request: Request,
+    _user: UserPrincipal = Depends(require_permission("waiting:publish")),
+) -> JSONResponse:
+    snapshot = request.app.state.ig_queue.pause()
+    return JSONResponse({"ok": True, "queue": snapshot})
+
+
+@router.post("/api/waiting/queue/resume")
+def resume_instagrapi_queue(
+    request: Request,
+    _user: UserPrincipal = Depends(require_permission("waiting:publish")),
+) -> JSONResponse:
+    snapshot = request.app.state.ig_queue.resume()
+    return JSONResponse({"ok": True, "queue": snapshot})
+
+
+@router.post("/api/waiting/queue/clear")
+def clear_instagrapi_queue(
+    request: Request,
+    _user: UserPrincipal = Depends(require_permission("waiting:publish")),
+) -> JSONResponse:
+    removed, snapshot = request.app.state.ig_queue.clear_pending()
+    return JSONResponse({"ok": True, "removed": removed, "queue": snapshot})
+
+
+@router.post("/api/waiting/queue/clear-history")
+def clear_instagrapi_queue_history(
+    request: Request,
+    _user: UserPrincipal = Depends(require_permission("waiting:publish")),
+) -> JSONResponse:
+    snapshot = request.app.state.ig_queue.clear_history()
+    return JSONResponse({"ok": True, "queue": snapshot})
 
 
 @router.post("/api/waiting/{raw_code}/publish")
@@ -178,6 +261,82 @@ def requeue_waiting(
     )
     remaining = len(service.repo.list_waiting_manual())
     return JSONResponse({"ok": True, "code": code, "dispatched": dispatched, "remaining": remaining})
+
+
+@router.post("/api/waiting/bulk-fail")
+def bulk_fail_waiting(
+    request: Request,
+    payload: dict | None = None,
+    user: UserPrincipal = Depends(require_permission("waiting:manage")),
+) -> JSONResponse:
+    service = request.app.state.service
+    if not service.repo.configured:
+        return JSONResponse({"ok": False, "error": "DATABASE_URL belum diisi."}, 503)
+
+    body = payload or {}
+    raw_codes = body.get("codes")
+    if not isinstance(raw_codes, list) or not raw_codes:
+        return JSONResponse({"ok": False, "error": "Pilih minimal satu kiriman untuk ditandai failed."}, 400)
+    if len(raw_codes) > 50:
+        return JSONResponse({"ok": False, "error": "Maksimal 50 kiriman dalam satu aksi bulk failed."}, 400)
+
+    normalized: list[str] = []
+    invalid: list[str] = []
+    for raw in raw_codes:
+        code = normalize_code(raw)
+        if code:
+            if code not in normalized:
+                normalized.append(code)
+        else:
+            invalid.append(str(raw))
+    if not normalized:
+        return JSONResponse({"ok": False, "error": "Tidak ada kode fess yang valid."}, 400)
+
+    skip_queued = bool(body.get("skipQueued", True))
+    ig_queue = request.app.state.ig_queue.snapshot()
+    protected: set[str] = set(ig_queue.get("queuedCodes") or [])
+    if ig_queue.get("current") and ig_queue["current"].get("code"):
+        protected.add(str(ig_queue["current"]["code"]))
+
+    skipped_queued = [c for c in normalized if skip_queued and c in protected]
+    target_codes = [c for c in normalized if c not in skipped_queued]
+    if not target_codes:
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": "Semua kiriman yang dipilih sedang masuk Auto-Queue Instagrapi sehingga dilindungi.",
+                "skippedQueuedCodes": skipped_queued,
+            },
+            409,
+        )
+
+    reason = normalize_reason(body.get("reason"), DEFAULT_WAITING_REJECT_REASON)
+    failed_codes = service.repo.reject_waiting_bulk(target_codes, reason)
+    if failed_codes:
+        request.app.state.rbac.write_audit(
+            "waiting",
+            user,
+            "waiting.fail",
+            submission_code=failed_codes[0] if len(failed_codes) == 1 else f"BULK({len(failed_codes)})",
+            detail={
+                "bulk": True,
+                "count": len(failed_codes),
+                "codes": failed_codes,
+                "skipped_queued": skipped_queued,
+                "reason": reason,
+            },
+            ip_address=client_ip(request),
+        )
+    remaining = len(service.repo.list_waiting_manual())
+    return JSONResponse({
+        "ok": True,
+        "failedCodes": failed_codes,
+        "skippedQueuedCodes": skipped_queued,
+        "invalidCodes": invalid,
+        "count": len(failed_codes),
+        "reason": reason,
+        "remaining": remaining,
+    })
 
 
 @router.post("/api/waiting/{raw_code}/fail")

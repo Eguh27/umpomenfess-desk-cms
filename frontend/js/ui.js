@@ -33,8 +33,6 @@ function announce(message) {
 }
 
 export async function showToast(message, { error = false, duration = 4200 } = {}) {
-  // Jangan tampilkan toast di belakang modal dialog yang sedang terbuka.
-  if (document.querySelector("dialog[open]")) return;
   if (!toastRegion) return;
   await ensurePopoverSupport();
 
@@ -186,7 +184,7 @@ lbNext?.addEventListener("click", () => {
 
 export function openLightbox(urls, index = 0, label = "Preview") {
   lbUrls = (urls || []).filter(Boolean);
-  if (!lbUrls.length || !lbDialog) return;
+  if (!lbUrls.length || !lbDialog || lbDialog.open) return;
   lbIndex = Math.max(0, Math.min(index, lbUrls.length - 1));
   lbLabel = label;
   renderLightboxSlide();
@@ -209,7 +207,7 @@ export function openConfirmDialog({
   confirmLabel = "Lanjutkan",
   danger = false,
 } = {}) {
-  if (!confirmDialog) return Promise.resolve(false);
+  if (!confirmDialog || confirmDialog.open) return Promise.resolve(false);
   confirmTitle.textContent = title;
   confirmDesc.textContent = description;
   confirmOkBtn.textContent = confirmLabel;
@@ -267,6 +265,7 @@ declineConfirmBtn?.addEventListener("click", async () => {
 });
 
 export function openDeclineDialog({ title, description, confirmLabel, onConfirm }) {
+  if (!declineDialog || declineDialog.open) return;
   document.getElementById("declineTitle").textContent = title;
   declineDesc.textContent = description;
   declineConfirmBtn.textContent = confirmLabel || "Ya, Tolak & Tandai Failed";
@@ -311,6 +310,7 @@ tdConfirmBtn?.addEventListener("click", async () => {
 });
 
 export function openTakedownDialog({ description, hasLinkedMenfess, onConfirm }) {
+  if (!tdDialog || tdDialog.open) return;
   tdDesc.textContent = description;
   tdMethod.value = "auto";
   tdReason.value = "dihapus admin dari Instagram";

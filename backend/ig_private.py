@@ -133,6 +133,7 @@ class InstaPrivateClient:
         self._monotonic = monotonic_fn
         self._uniform = uniform_fn
         self._next_publish_ts: float | None = None
+        self._last_scheduled_gap_s: float | None = None
         self._gap_lock = threading.Lock()
 
     @staticmethod
@@ -275,11 +276,19 @@ class InstaPrivateClient:
             return max(0.0, self._next_publish_ts - self._monotonic())
 
     def publish_rule(self) -> dict[str, Any]:
+        with self._gap_lock:
+            remaining = (
+                max(0.0, self._next_publish_ts - self._monotonic())
+                if self._next_publish_ts is not None
+                else 0.0
+            )
+            last_gap = round(self._last_scheduled_gap_s, 1) if self._last_scheduled_gap_s is not None else None
         return {
             "minGapSeconds": int(self.publish_gap_min_s),
             "maxGapSeconds": int(self.publish_gap_max_s),
             "throttleBackoffSeconds": int(THROTTLE_COOLDOWN_S),
-            "cooldownRemaining": round(self.cooldown_remaining(), 1),
+            "cooldownRemaining": round(remaining, 1),
+            "lastScheduledGapSeconds": last_gap,
         }
 
     def _wait_publish_gap(self, on_wait: Callable[[float], None] | None = None) -> float:
@@ -287,11 +296,11 @@ class InstaPrivateClient:
             if self._next_publish_ts is None:
                 return 0.0
             remaining = max(0.0, self._next_publish_ts - self._monotonic())
-            if remaining > 0:
-                if on_wait is not None:
-                    on_wait(remaining)
-                self._sleep(remaining)
-            return remaining
+        if remaining > 0:
+            if on_wait is not None:
+                on_wait(remaining)
+            self._sleep(remaining)
+        return remaining
 
     def _schedule_next_gap(self, *, throttled: bool = False) -> float:
         with self._gap_lock:
@@ -300,6 +309,7 @@ class InstaPrivateClient:
                 if throttled
                 else float(self._uniform(self.publish_gap_min_s, self.publish_gap_max_s))
             )
+            self._last_scheduled_gap_s = gap
             self._next_publish_ts = self._monotonic() + gap
             return gap
 

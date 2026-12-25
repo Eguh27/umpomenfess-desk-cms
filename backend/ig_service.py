@@ -71,6 +71,8 @@ class IgService:
         self.graph = graph
         self.private = private
         self._publish_lock = threading.Lock()
+        self._active_job: PublishJob | None = None
+        self._active_started_at: float = 0.0
         self._jobs: dict[str, PublishJob] = {}
         self._jobs_lock = threading.Lock()
         self._reels_cache: tuple[float, dict[str, Any]] | None = None
@@ -95,6 +97,14 @@ class IgService:
 
     def publish_busy(self) -> bool:
         return self._publish_lock.locked()
+
+    def active_publish(self) -> dict[str, Any] | None:
+        """Job publish yang sedang berjalan (untuk banner & tombol disabled di UI)."""
+        job = self._active_job
+        if job is None:
+            return None
+        elapsed = max(0.0, time.monotonic() - self._active_started_at)
+        return {**job.to_dict(), "elapsedSeconds": round(elapsed, 1)}
 
     # ---------- Profile, Quota & Insights ----------
     def get_profile(self) -> dict[str, Any]:
@@ -425,35 +435,119 @@ class IgService:
             raise ServiceError(400, "Jalur publish harus 'instagrapi' atau 'graph'.")
         if not self.repo.configured:
             raise ServiceError(503, "DATABASE_URL belum diatur di .env.")
-        if self._publish_lock.locked():
-            raise ServiceError(409, "Ada proses publish lain yang sedang berjalan.")
 
-        item = self.repo.fetch_by_code(code)
-        if item is None:
-            raise ServiceError(404, "Item tidak ditemukan.")
-        if item.status == "published":
-            raise ServiceError(409, "Item ini sudah published.")
-        if item.status not in allowed_statuses:
-            raise ServiceError(409, f"Status item saat ini '{item.status}', tidak bisa dipublish dari jalur ini.")
-        if not item.image_urls:
-            raise ServiceError(400, "Item belum memiliki gambar hasil render.")
-        if via == "instagrapi" and item.is_carousel:
+        if not self._publish_lock.acquire(blocking=False):
+            active = self._active_job
+            if active is not None:
+                elapsed = int(max(0.0, time.monotonic() - self._active_started_at))
+                detail = f" ({active.code} via {active.via}, {elapsed} detik)"
+            else:
+                detail = ""
             raise ServiceError(
                 409,
-                "Carousel berisiko memicu logout sesi & checkpoint bila dipublish lewat Instagrapi. "
-                "Gunakan Requeue ke API Resmi saat kuota pulih, atau Upload Manual (HP/Web).",
+                f"Masih ada publish lain yang sedang berjalan{detail}. "
+                "Tunggu sampai selesai, halaman akan refresh otomatis.",
             )
-        if via == "graph" and not self.graph.configured:
-            raise ServiceError(503, "Graph API (IG_USER_ID / IG_ACCESS_TOKEN) belum dikonfigurasi.")
 
-        job = self._new_job(item.code, via)
-        thread = threading.Thread(
-            target=self._run_publish_job,
-            args=(job, item, allowed_statuses, on_complete),
-            name=f"publish-{item.code}",
-            daemon=True,
+        try:
+            item = self.repo.fetch_by_code(code)
+            if item is None:
+                raise ServiceError(404, "Item tidak ditemukan.")
+            if item.status == "published":
+                raise ServiceError(409, "Item ini sudah published.")
+            if item.status not in allowed_statuses:
+                raise ServiceError(
+                    409,
+                    f"Status item saat ini '{item.status}', tidak bisa dipublish dari jalur ini. "
+                    "Muat ulang daftar untuk melihat status terbaru.",
+                )
+            if not item.image_urls:
+                raise ServiceError(400, "Item belum memiliki gambar hasil render.")
+            if via == "instagrapi" and item.is_carousel:
+                raise ServiceError(
+                    409,
+                    "Carousel berisiko memicu logout sesi & checkpoint bila dipublish lewat Instagrapi. "
+                    "Gunakan Requeue ke API Resmi saat kuota pulih, atau Upload Manual (HP/Web).",
+                )
+            if via == "graph" and not self.graph.configured:
+                raise ServiceError(503, "Graph API (IG_USER_ID / IG_ACCESS_TOKEN) belum dikonfigurasi.")
+
+            job = self._new_job(item.code, via)
+            self._active_job = job
+            self._active_started_at = time.monotonic()
+            thread = threading.Thread(
+                target=self._run_publish_job,
+                args=(job, item, allowed_statuses, on_complete),
+                name=f"publish-{item.code}",
+                daemon=True,
+            )
+            thread.start()
+            return job
+        except BaseException:
+            self._active_job = None
+            self._publish_lock.release()
+            raise
+
+    def execute_queued_publish(
+        self,
+        code: str,
+        *,
+        on_wait: Callable[[float], None] | None = None,
+        on_phase: Callable[[str, str], None] | None = None,
+        on_complete: Callable[[PublishJob], None] | None = None,
+    ) -> PublishJob:
+        """Jalankan satu publish Instagrapi dari auto-queue secara sinkron dengan lock bersama."""
+        if on_phase is not None:
+            on_phase("menunggu_giliran", "Menunggu giliran publish…")
+        self._publish_lock.acquire()
+        try:
+            item = self.repo.fetch_by_code(code)
+            if item is None:
+                job = PublishJob(id=uuid.uuid4().hex[:12], code=code, via="instagrapi", state="skipped", message="Item tidak ditemukan di database.")
+                self._publish_lock.release()
+                return job
+            if item.status != "waiting_manual":
+                job = PublishJob(
+                    id=uuid.uuid4().hex[:12],
+                    code=code,
+                    via="instagrapi",
+                    state="skipped",
+                    message=f"Dilewati karena status sudah berubah menjadi '{item.status}'.",
+                )
+                self._publish_lock.release()
+                return job
+            if not item.image_urls:
+                job = PublishJob(id=uuid.uuid4().hex[:12], code=code, via="instagrapi", state="skipped", message="Item belum memiliki gambar hasil render.")
+                self._publish_lock.release()
+                return job
+            if item.is_carousel:
+                job = PublishJob(
+                    id=uuid.uuid4().hex[:12],
+                    code=code,
+                    via="instagrapi",
+                    state="skipped",
+                    message="Dilewati: carousel tidak diizinkan via Instagrapi.",
+                )
+                self._publish_lock.release()
+                return job
+
+            job = self._new_job(item.code, "instagrapi")
+            self._active_job = job
+            self._active_started_at = time.monotonic()
+        except BaseException:
+            self._active_job = None
+            if self._publish_lock.locked():
+                self._publish_lock.release()
+            raise
+
+        self._run_publish_job(
+            job,
+            item,
+            ("waiting_manual",),
+            on_complete=on_complete,
+            on_wait=on_wait,
+            on_phase=on_phase,
         )
-        thread.start()
         return job
 
     def _run_publish_job(
@@ -462,55 +556,70 @@ class IgService:
         item: MenfessItem,
         allowed_statuses: tuple[str, ...],
         on_complete: Callable[[PublishJob], None] | None = None,
+        on_wait: Callable[[float], None] | None = None,
+        on_phase: Callable[[str, str], None] | None = None,
     ) -> None:
         try:
-            with self._publish_lock:
+            try:
+                if job.via == "graph":
+                    if on_phase is not None:
+                        on_phase("mengunggah", "Mengunggah ke Graph API…")
+                    media_id, permalink = self.graph.publish_media(item.image_urls, item.caption)
+                else:
+                    if not self.private.state.ready:
+                        if on_phase is not None:
+                            on_phase("autentikasi", "Memverifikasi sesi Instagrapi…")
+                        self.private.ensure(self.settings.ig_sessionid)
+
+                    def _on_wait(sec: float) -> None:
+                        msg = f"Menunggu jeda aman Instagrapi ({math.ceil(sec)} detik)…"
+                        job.message = msg
+                        if on_phase is not None:
+                            on_phase("menunggu_jeda", msg)
+                        if on_wait is not None:
+                            on_wait(sec)
+
+                    if on_phase is not None:
+                        on_phase("mengunggah", "Mengunduh & mengunggah ke Instagram…")
+                    media_id, permalink = self.private.publish_media(
+                        item.image_urls,
+                        item.caption,
+                        on_wait=_on_wait,
+                    )
+                    job.message = ""
+            except SessionExpiredError as exc:
+                job.state = "failed"
+                job.message = str(exc)
+                job.session_expired = True
+                return
+            except Exception as exc:
+                traceback.print_exc()
+                job.state = "failed"
+                job.message = f"{type(exc).__name__}: {exc}"
                 try:
-                    if job.via == "graph":
-                        media_id, permalink = self.graph.publish_media(item.image_urls, item.caption)
-                    else:
-                        if not self.private.state.ready:
-                            self.private.ensure(self.settings.ig_sessionid)
+                    self.repo.mark_last_error(item.code, allowed_statuses, job.message)
+                except Exception:
+                    pass
+                return
 
-                        def _on_wait(sec: float) -> None:
-                            job.message = f"Menunggu jeda aman Instagrapi ({math.ceil(sec)} detik)…"
-
-                        media_id, permalink = self.private.publish_media(
-                            item.image_urls,
-                            item.caption,
-                            on_wait=_on_wait,
-                        )
-                        job.message = ""
-                except SessionExpiredError as exc:
-                    job.state = "failed"
-                    job.message = str(exc)
-                    job.session_expired = True
-                    return
-                except Exception as exc:
-                    traceback.print_exc()
-                    job.state = "failed"
-                    job.message = f"{type(exc).__name__}: {exc}"
-                    try:
-                        self.repo.mark_last_error(item.code, allowed_statuses, job.message)
-                    except Exception:
-                        pass
-                    return
-
-                job.media_id = media_id
-                job.permalink = permalink
-                try:
-                    updated = self.repo.mark_published(item.code, allowed_statuses, "manual", permalink, media_id)
-                except Exception as exc:
-                    job.state = "ok"
-                    job.warning = f"Post tayang di IG, tapi update DB gagal: {exc}"
-                    return
-
-                if not updated:
-                    job.state = "failed"
-                    job.message = "Post tayang, tapi status row berubah di DB."
-                    return
+            job.media_id = media_id
+            job.permalink = permalink
+            try:
+                updated = self.repo.mark_published(item.code, allowed_statuses, "manual", permalink, media_id)
+            except Exception as exc:
                 job.state = "ok"
+                job.warning = f"Post tayang di IG, tapi update DB gagal: {exc}"
+                return
+
+            if not updated:
+                job.state = "failed"
+                job.message = "Post tayang, tapi status row berubah di DB."
+                return
+            job.state = "ok"
         finally:
+            self._active_job = None
+            if self._publish_lock.locked():
+                self._publish_lock.release()
             if on_complete is not None:
                 try:
                     on_complete(job)

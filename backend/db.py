@@ -3,9 +3,19 @@
 from __future__ import annotations
 
 import threading
-from typing import Any
+from typing import Any, Callable, TypeVar
 
+import psycopg
 from psycopg_pool import ConnectionPool
+
+T = TypeVar("T")
+# Supabase pooler memutus koneksi idle; psycopg_pool diberi umur terbatas supaya
+# tidak menyerahkan koneksi yang sudah mati ke request berikutnya.
+POOL_MAX_IDLE_S = 120.0
+POOL_MAX_LIFETIME_S = 1800.0
+# Koneksi yang putus di tengah jalan (psycopg.OperationalError / InterfaceError)
+# boleh diulang sekali dengan koneksi baru.
+RETRYABLE_DB_ERRORS = (psycopg.OperationalError, psycopg.InterfaceError)
 
 
 def build_dsn(db_url: str) -> str:
@@ -41,6 +51,8 @@ class Database:
                     min_size=1,
                     max_size=4,
                     timeout=10,
+                    max_idle=POOL_MAX_IDLE_S,
+                    max_lifetime=POOL_MAX_LIFETIME_S,
                     open=True,
                     kwargs={"autocommit": True},
                 )
@@ -57,13 +69,25 @@ class Database:
                 self._pool.close()
                 self._pool = None
 
+    def _run(self, fn: Callable[[Any], T]) -> T:
+        """Jalankan satu operasi; ulangi sekali bila koneksi pool ternyata sudah mati."""
+        pool = self._ensure_pool()
+        for attempt in (1, 2):
+            try:
+                with pool.connection() as conn:
+                    return fn(conn)
+            except RETRYABLE_DB_ERRORS:
+                if attempt == 2:
+                    raise
+                # pool membuang koneksi rusak saat keluar context manager; coba lagi.
+                continue
+        raise RuntimeError("Operasi database gagal tanpa exception.")
+
     def query(self, sql: str, params: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
-        with self._ensure_pool().connection() as conn:
-            return conn.execute(sql, params).fetchall()
+        return self._run(lambda conn: conn.execute(sql, params).fetchall())
 
     def execute(self, sql: str, params: tuple[Any, ...] = ()) -> None:
-        with self._ensure_pool().connection() as conn:
-            conn.execute(sql, params)
+        self._run(lambda conn: conn.execute(sql, params))
 
     def ping(self) -> bool:
         if not self.configured:

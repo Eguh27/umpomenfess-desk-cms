@@ -25,7 +25,12 @@ def list_moderation(request: Request) -> JSONResponse:
         return JSONResponse({"items": [], "dbError": "DATABASE_URL belum diisi di .env."}, 503)
     try:
         items = [it.to_public() for it in service.repo.list_pending_moderation()]
-        return JSONResponse({"items": items, "count": len(items)})
+        return JSONResponse({
+            "items": items,
+            "count": len(items),
+            "publishBusy": service.publish_busy(),
+            "activePublish": service.active_publish(),
+        })
     except Exception as exc:
         return JSONResponse({"items": [], "dbError": f"Gagal memuat antrean moderasi: {exc}"}, 503)
 

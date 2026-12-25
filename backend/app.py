@@ -23,6 +23,7 @@ from backend.db import Database
 from backend.ig_graph import InstagramGraphClient
 from backend.ig_private import InstaPrivateClient
 from backend.ig_service import IgService
+from backend.instagrapi_queue import InstagrapiQueueManager
 from backend.rbac import AuthRequiredError, PermissionDeniedError
 from backend.repo_menfess import MenfessRepo
 from backend.repo_rbac import RbacRepo
@@ -70,6 +71,7 @@ def create_app(
     )
     private_inst = private or InstaPrivateClient(cfg.session_file)
     service = IgService(cfg, repo_inst, graph_inst, private_inst)
+    ig_queue = InstagrapiQueueManager(service, rbac_inst)
     auth_mgr = SessionManager(cfg.session_secret, cfg.session_ttl_seconds)
 
     @asynccontextmanager
@@ -93,6 +95,7 @@ def create_app(
 
             threading.Thread(target=_warm, name="ig-prewarm", daemon=True).start()
         yield
+        ig_queue.stop()
         if repo is None:
             db.close()
 
@@ -106,6 +109,7 @@ def create_app(
     app.state.auth = auth_mgr
     app.state.rbac = rbac_inst
     app.state.service = service
+    app.state.ig_queue = ig_queue
 
     @app.exception_handler(AuthRequiredError)
     async def _handle_auth_required(request: Request, exc: AuthRequiredError):

@@ -39,18 +39,36 @@ export function setUnauthorizedHandler(fn) {
   onUnauthorized = fn;
 }
 
+const DEFAULT_TIMEOUT_MS = 45000;
+
 export async function apiJson(path, options = {}) {
-  const { method = "GET", body } = options;
+  const { method = "GET", body, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
   const init = {
     method,
     credentials: "same-origin",
     headers: {},
+    signal: AbortSignal.timeout(timeoutMs),
   };
   if (body !== undefined) {
     init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(body);
   }
-  const res = await fetch(path, init);
+  let res;
+  try {
+    res = await fetch(path, init);
+  } catch (err) {
+    const timedOut = err?.name === "TimeoutError" || err?.name === "AbortError";
+    return {
+      ok: false,
+      status: 0,
+      data: {
+        error: timedOut
+          ? `Server tidak merespons dalam ${Math.round(timeoutMs / 1000)} detik. Coba lagi.`
+          : "Tidak bisa menghubungi server. Periksa koneksi lalu coba lagi.",
+        networkError: true,
+      },
+    };
+  }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && data?.authRequired && typeof onUnauthorized === "function") {
     onUnauthorized(data.error || "Sesi login berakhir. Silakan masuk kembali.");

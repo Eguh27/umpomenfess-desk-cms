@@ -321,6 +321,27 @@ class MenfessRepo:
             self._reset_waitroom_state_if_empty()
         return bool(rows)
 
+    def reject_waiting_bulk(self, codes: list[str], reason: str) -> list[str]:
+        clean_codes = list(dict.fromkeys(c for c in codes if c))
+        if not clean_codes:
+            return []
+        rows = self._db.query(
+            """
+            UPDATE menfess
+               SET status = 'failed',
+                   last_error = %s,
+                   updated_at = now()
+             WHERE submission_code = ANY(%s)
+               AND status = 'waiting_manual'
+            RETURNING submission_code
+            """,
+            (reason[:500], clean_codes),
+        )
+        failed = [str(r[0]) for r in rows]
+        if failed:
+            self._reset_waitroom_state_if_empty()
+        return failed
+
     def requeue_waiting(self, code: str) -> bool:
         rows = self._db.query(
             """

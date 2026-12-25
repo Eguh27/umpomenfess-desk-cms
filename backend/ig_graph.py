@@ -9,6 +9,12 @@ import requests
 
 PUBLISH_POLL_MAX = 6
 PUBLISH_POLL_DELAY_S = 10.0
+# Publish butuh waktu lebih lama: Instagram mengunduh gambar dari URL lalu memproses media.
+PUBLISH_REQUEST_TIMEOUT_S = 60.0
+NETWORK_TIMEOUT_HINT = (
+    "Instagram tidak merespons dalam batas waktu. Post MUNGKIN sudah tayang — "
+    "cek feed Instagram sebelum publish ulang."
+)
 
 
 class GraphApiError(RuntimeError):
@@ -21,12 +27,14 @@ class GraphApiError(RuntimeError):
         code: int | None = None,
         subcode: int | None = None,
         unsupported_by_instagram_login: bool = False,
+        network_error: bool = False,
     ) -> None:
         super().__init__(message)
         self.http_status = http_status
         self.code = code
         self.subcode = subcode
         self.unsupported_by_instagram_login = unsupported_by_instagram_login
+        self.network_error = network_error
 
 
 class InstagramGraphClient:
@@ -82,7 +90,11 @@ class InstagramGraphClient:
                 timeout=timeout,
             )
         except requests.RequestException as exc:
-            raise GraphApiError(f"Gagal menghubungi Graph API: {exc}", http_status=502) from exc
+            raise GraphApiError(
+                f"Gagal menghubungi Graph API: {exc}",
+                http_status=502,
+                network_error=True,
+            ) from exc
 
         try:
             payload = res.json()
@@ -278,25 +290,17 @@ class InstagramGraphClient:
         if not image_urls:
             raise GraphApiError("Tidak ada URL gambar untuk dipublish.", http_status=400)
         if len(image_urls) == 1:
-            created = self._request(
-                "POST",
-                f"{self.user_id}/media",
-                data={"image_url": image_urls[0], "caption": caption},
+            created = self._create_container(
+                {"image_url": image_urls[0], "caption": caption}
             )
             creation_id = str(created.get("id") or "")
         else:
             children: list[str] = []
             for url in image_urls:
-                child = self._request(
-                    "POST",
-                    f"{self.user_id}/media",
-                    data={"image_url": url, "is_carousel_item": "true"},
-                )
+                child = self._create_container({"image_url": url, "is_carousel_item": "true"})
                 children.append(str(child.get("id") or ""))
-            parent = self._request(
-                "POST",
-                f"{self.user_id}/media",
-                data={"media_type": "CAROUSEL", "children": ",".join(children), "caption": caption},
+            parent = self._create_container(
+                {"media_type": "CAROUSEL", "children": ",".join(children), "caption": caption}
             )
             creation_id = str(parent.get("id") or "")
 
@@ -304,14 +308,42 @@ class InstagramGraphClient:
         permalink = self.get_permalink(media_id)
         return media_id, permalink
 
+    def _create_container(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Buat media container; aman diulang sekali bila koneksi putus."""
+        for attempt in (1, 2):
+            try:
+                return self._request(
+                    "POST",
+                    f"{self.user_id}/media",
+                    data=data,
+                    timeout=PUBLISH_REQUEST_TIMEOUT_S,
+                )
+            except GraphApiError as exc:
+                if attempt == 2 or not exc.network_error:
+                    raise
+                time.sleep(2.0)
+        raise GraphApiError("Gagal membuat media container.", http_status=502, network_error=True)
+
     def _publish_container(self, creation_id: str) -> str:
         last_err: Exception | None = None
         for _ in range(PUBLISH_POLL_MAX):
             try:
-                res = self._request("POST", f"{self.user_id}/media_publish", data={"creation_id": creation_id})
+                res = self._request(
+                    "POST",
+                    f"{self.user_id}/media_publish",
+                    data={"creation_id": creation_id},
+                    timeout=PUBLISH_REQUEST_TIMEOUT_S,
+                )
                 return str(res.get("id") or "")
             except GraphApiError as exc:
                 last_err = exc
+                if exc.network_error:
+                    # Tidak diulang otomatis: post bisa saja sudah tayang.
+                    raise GraphApiError(
+                        f"{exc}. {NETWORK_TIMEOUT_HINT}",
+                        http_status=504,
+                        network_error=True,
+                    ) from exc
                 if not _is_container_not_ready(str(exc), exc.subcode):
                     raise
                 time.sleep(PUBLISH_POLL_DELAY_S)

@@ -62,18 +62,24 @@ export async function renderModeration(root, ctx) {
 
     card.querySelector("[data-accept]")?.addEventListener("click", async () => {
       setCardBusy(card, true);
-      const res = await apiJson(`/api/moderation/${encodeURIComponent(code)}/accept`, { method: "POST" });
-      if (!res.ok) {
+      try {
+        const res = await apiJson(`/api/moderation/${encodeURIComponent(code)}/accept`, { method: "POST" });
+        if (!res.ok) {
+          setCardBusy(card, false);
+          showToast(res.data.error || "Gagal menyetujui kiriman.", { error: true });
+          if (res.status === 409) void renderModeration(root, ctx);
+          return;
+        }
+        showToast(
+          res.data.dispatched
+            ? `${code} diterima → rendered & worker dipicu.`
+            : `${code} diterima → rendered (menunggu jadwal worker).`
+        );
+        await renderModeration(root, ctx);
+      } catch (err) {
         setCardBusy(card, false);
-        showToast(res.data.error || "Gagal menyetujui kiriman.", { error: true });
-        return;
+        showToast(err?.message || "Gagal menyetujui kiriman.", { error: true });
       }
-      showToast(
-        res.data.dispatched
-          ? `${code} diterima → rendered & worker dipicu.`
-          : `${code} diterima → rendered (menunggu jadwal worker).`
-      );
-      await renderModeration(root, ctx);
     });
 
     card.querySelectorAll("[data-direct-publish]").forEach((btn) => {
@@ -93,19 +99,26 @@ export async function renderModeration(root, ctx) {
         });
         if (!confirmed) return;
         setCardBusy(card, true);
-        const res = await apiJson(`/api/moderation/${encodeURIComponent(code)}/publish`, {
-          method: "POST",
-          body: { via },
-        });
-        if (!res.ok) {
+        try {
+          const res = await apiJson(`/api/moderation/${encodeURIComponent(code)}/publish`, {
+            method: "POST",
+            body: { via },
+            timeoutMs: 20000,
+          });
+          if (!res.ok) {
+            setCardBusy(card, false);
+            showToast(res.data.error || "Gagal memulai publish langsung.", { error: true });
+            if (res.status === 409) void renderModeration(root, ctx);
+            return;
+          }
+          showToast(`Publish ${code} dimulai via ${via}…`);
+          await pollJobUntilDone(res.data.jobId, async () => {
+            await renderModeration(root, ctx);
+          }, () => setCardBusy(card, false));
+        } catch (err) {
           setCardBusy(card, false);
-          showToast(res.data.error || "Gagal memulai publish langsung.", { error: true });
-          return;
+          showToast(err?.message || "Gagal memulai publish langsung.", { error: true });
         }
-        showToast(`Publish ${code} dimulai via ${via}…`);
-        await pollJobUntilDone(res.data.jobId, async () => {
-          await renderModeration(root, ctx);
-        }, () => setCardBusy(card, false));
       });
     });
 
@@ -231,10 +244,23 @@ function renderModCard(item, { canReview = true, canPublish = true } = {}) {
 
 export async function pollJobUntilDone(jobId, onDone, onFail) {
   let lastNotice = "";
+  let misses = 0;
   for (let i = 0; i < 160; i++) {
     await new Promise((r) => setTimeout(r, 1500));
-    const res = await apiJson(`/api/jobs/${encodeURIComponent(jobId)}`);
-    if (!res.ok) continue;
+    const res = await apiJson(`/api/jobs/${encodeURIComponent(jobId)}`, { timeoutMs: 15000 });
+    if (!res.ok) {
+      misses += 1;
+      if (res.status === 404 || misses >= 5) {
+        showToast(
+          "Job publish tidak bisa dipantau (server mungkin restart). Muat ulang halaman untuk cek status.",
+          { error: true }
+        );
+        onFail({});
+        return;
+      }
+      continue;
+    }
+    misses = 0;
     const job = res.data;
     if (job.state === "running" && job.message && job.message !== lastNotice) {
       lastNotice = job.message;
